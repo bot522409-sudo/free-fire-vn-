@@ -1,0 +1,6 @@
+{
+  "name": "FIREZONE: Battle Royale 3D",
+  "description": "3D third-person tactical battle royale shooter with shrinking safe zone, Bom Keo shields, lootable weapons, and AI survivor combat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
