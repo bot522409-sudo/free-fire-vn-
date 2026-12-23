@@ -7,6 +7,7 @@ import {
   Dices,
   Film,
   Gem,
+  Gift,
   Lock,
   LogIn,
   LogOut,
@@ -30,6 +31,7 @@ import { useEffect, useState } from 'react';
 import { SoundEngine } from '../game/audio';
 import { CHARACTER_SKINS, GLOO_SKINS, WEAPON_SKINS } from '../game/skins';
 import {
+  ADMIN_MIN_RANK_POINTS,
   ALL_WEAPON_IDS,
   AuthUser,
   CareerStats,
@@ -39,6 +41,7 @@ import {
   FriendRequestEntry,
   GameMode,
   GameSettings,
+  getRankSubTier,
   getRankTier,
   GlooSkinId,
   GraphicsPreset,
@@ -47,12 +50,14 @@ import {
   MatchInvite,
   OnlinePlayerSummary,
   PlayerInventory,
+  RANK_TIERS,
   WEAPONS,
   WeaponId,
   WeaponSkinId,
 } from '../game/types';
 import { BeginnerGuideModal } from './BeginnerGuideModal';
 import { Lobby3DPreview } from './Lobby3DPreview';
+import { MyAccountModal } from './MyAccountModal';
 import { SensitivityPanel } from './SensitivityPanel';
 import { TacticsPanel } from './TacticsPanel';
 
@@ -71,6 +76,7 @@ interface LobbyScreenProps {
   onUpdateSettings: (next: GameSettings) => void;
   onUpdateInventory: (next: PlayerInventory) => void;
   onSyncUser: (user: AuthUser) => void;
+  onSyncSession?: (nextToken: string, nextUser: AuthUser) => void;
   onOpenAuth: () => void;
   onLogout: () => void;
   onOpenAdmin: () => void;
@@ -126,6 +132,7 @@ export function LobbyScreen({
   onUpdateSettings,
   onUpdateInventory,
   onSyncUser,
+  onSyncSession,
   onOpenAuth,
   onLogout,
   onOpenAdmin,
@@ -135,6 +142,7 @@ export function LobbyScreen({
 }: LobbyScreenProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showMyAccount, setShowMyAccount] = useState(false);
   const [lobbyTab, setLobbyTab] = useState<'play' | 'tactics' | 'armory' | 'friends' | 'rank' | 'graphics'>('play');
   const [rankFilter, setRankFilter] = useState<'all' | 'br' | 'cs' | 'lw'>('all');
   const isInfinite = Boolean(authUser?.isInfinite || authUser?.isAdmin);
@@ -145,6 +153,8 @@ export function LobbyScreen({
   const [previewChar, setPreviewChar] = useState<CharacterSkinId | null>(null);
   const [previewWeaponSkin, setPreviewWeaponSkin] = useState<WeaponSkinId | null>(null);
   const [shopError, setShopError] = useState<string | null>(null);
+  const [claimingTierId, setClaimingTierId] = useState<string | null>(null);
+  const [rankRewardNotice, setRankRewardNotice] = useState<string | null>(null);
 
   // Online Friends & Invites State
   const [friends, setFriends] = useState<FriendEntry[]>([]);
@@ -316,7 +326,56 @@ export function LobbyScreen({
   const activeSkinDef = WEAPON_SKINS[activeWeaponSkin];
   const headshotRate =
     stats.totalKills > 0 ? Math.round((stats.totalHeadshots / stats.totalKills) * 100) : 0;
-  const myTier = getRankTier(stats.rankPoints ?? 1000);
+  const effectiveRankPoints = isInfinite
+    ? Math.max(ADMIN_MIN_RANK_POINTS, stats.rankPoints ?? 1000)
+    : (stats.rankPoints ?? 1000);
+  const myTier = getRankTier(effectiveRankPoints);
+  const mySubTier = getRankSubTier(effectiveRankPoints);
+  const claimedRankRewards = new Set(inventory.claimedRankRewards ?? []);
+  const claimableRankCount = authUser
+    ? RANK_TIERS.filter((t) => effectiveRankPoints >= t.minRp && !claimedRankRewards.has(t.id)).length
+    : 0;
+  const tierProgressPct =
+    myTier.id === 'grandmaster'
+      ? 100
+      : Math.min(
+          100,
+          Math.max(
+            0,
+            ((effectiveRankPoints - myTier.minRp) / Math.max(1, myTier.nextRp - myTier.minRp)) * 100
+          )
+        );
+
+  const handleClaimRankReward = async (tierId: string) => {
+    setRankRewardNotice(null);
+    if (!authToken) {
+      onOpenAuth();
+      return;
+    }
+    setClaimingTierId(tierId);
+    try {
+      const res = await fetch('/api/rank/claim', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ tierId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRankRewardNotice(data?.error || 'Không thể nhận thưởng.');
+        return;
+      }
+      sound.playPurchase();
+      if (data.user) onSyncUser(data.user);
+      setRankRewardNotice(`Đã nhận thưởng: ${data.rewardLabel}`);
+    } catch {
+      setRankRewardNotice('Lỗi kết nối khi nhận thưởng Rank.');
+    } finally {
+      setClaimingTierId(null);
+    }
+  };
 
   const applyPreset = (preset: GraphicsPreset) => {
     onUpdateSettings({
@@ -523,21 +582,33 @@ export function LobbyScreen({
             </span>
           </div>
 
-          {/* Account Login / User Button */}
+          {/* Account Login / "Tài khoản của tôi" Button */}
           {authUser ? (
-            <div className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-zinc-900/90 px-3 py-1.5 text-xs">
-              <User className="h-3.5 w-3.5 text-amber-400" />
-              <span className="font-semibold text-white whitespace-nowrap">{authUser.displayName}</span>
-              {authUser.authProvider === 'google' && (
-                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
-                  Google
-                </span>
-              )}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowMyAccount(true)}
+                title="Mở Tài khoản của tôi (xem tên đăng nhập & tạo mật khẩu dự phòng)"
+                className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                  !authUser.hasPassword
+                    ? 'border-amber-400/60 bg-amber-500/12 text-white hover:bg-amber-500/20'
+                    : 'border-white/15 bg-zinc-900/90 text-white hover:border-amber-400/50 hover:bg-zinc-800'
+                }`}
+              >
+                <User className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span className="font-semibold whitespace-nowrap">Tài khoản của tôi</span>
+                {authUser.authProvider === 'google' && !authUser.hasPassword && (
+                  <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-zinc-950 whitespace-nowrap">
+                    Tạo MK
+                  </span>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={onLogout}
                 title="Đăng xuất"
-                className="ml-1 text-zinc-400 hover:text-red-400"
+                aria-label="Đăng xuất"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-zinc-900/90 text-zinc-400 hover:border-red-400/40 hover:text-red-400"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
@@ -851,19 +922,37 @@ export function LobbyScreen({
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-4 border-y border-white/10 py-3 sm:grid-cols-6">
-                  <div>
-                    <div className="text-xs text-zinc-400">Hạng</div>
+                  <button
+                    type="button"
+                    onClick={() => setLobbyTab('rank')}
+                    className="group col-span-2 rounded-xl border border-white/15 bg-zinc-950/75 px-3 py-2 text-left transition-colors hover:border-amber-400/60 hover:bg-zinc-900 sm:col-span-2"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                      <span>Hạng (Xem Rank & Quà)</span>
+                      {claimableRankCount > 0 && (
+                        <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
+                          +{claimableRankCount} QUÀ
+                        </span>
+                      )}
+                    </div>
                     <div
-                      className="font-display mt-0.5 flex items-center gap-1 text-base font-bold"
+                      className="font-display mt-0.5 flex items-center gap-1.5 text-sm font-bold leading-tight"
                       style={{ color: myTier.colorHex }}
                     >
                       <Crown className="h-4 w-4 shrink-0" />
-                      <span>{myTier.name}</span>
+                      <span className="truncate">{mySubTier}</span>
                     </div>
-                    <div className="font-mono-nums text-[10px] text-zinc-400">
-                      {(stats.rankPoints ?? 1000).toLocaleString()} RP
+                    <div className="mt-1 flex items-center justify-between text-[10px] font-mono-nums text-zinc-400">
+                      <span>{effectiveRankPoints.toLocaleString()} RP</span>
+                      <span className="text-amber-300 group-hover:underline">Xem Rank →</span>
                     </div>
-                  </div>
+                    <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{ width: `${tierProgressPct}%`, backgroundColor: myTier.colorHex }}
+                      />
+                    </div>
+                  </button>
                   <div>
                     <div className="text-xs text-zinc-400">Booyah!</div>
                     <div className="font-display font-mono-nums mt-0.5 flex items-center gap-1.5 text-xl font-bold text-amber-400">
@@ -889,7 +978,7 @@ export function LobbyScreen({
                       {stats.totalKills}
                     </div>
                   </div>
-                  <div>
+                  <div className="hidden sm:block">
                     <div className="text-xs text-zinc-400">Headshot</div>
                     <div className="font-display font-mono-nums mt-0.5 text-xl font-bold text-emerald-400">
                       {headshotRate}%
@@ -1440,7 +1529,112 @@ export function LobbyScreen({
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto space-y-2 max-h-[420px]">
+              {/* Free Fire Rank Overview & Non-Diamond Rewards Ladder */}
+              <div className="rounded-xl border border-white/10 bg-zinc-950/85 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-zinc-900"
+                      style={{ color: myTier.colorHex }}
+                    >
+                      <Crown className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display text-sm font-black" style={{ color: myTier.colorHex }}>
+                          {mySubTier}
+                        </span>
+                        {isInfinite && (
+                          <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
+                            ADMIN TOP #1
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-mono-nums text-[11px] text-zinc-400">
+                        {effectiveRankPoints.toLocaleString()} RP
+                        {myTier.id !== 'grandmaster' && ` / ${myTier.nextRp.toLocaleString()} RP để thăng hạng`}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] font-semibold text-amber-300">
+                    Quà bậc Rank: Vàng & Skin (0 Kim Cương)
+                  </div>
+                </div>
+
+                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{ width: `${tierProgressPct}%`, backgroundColor: myTier.colorHex }}
+                  />
+                </div>
+
+                {rankRewardNotice && (
+                  <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/12 px-3 py-1.5 text-[11px] font-semibold text-amber-200">
+                    {rankRewardNotice}
+                  </div>
+                )}
+
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 max-h-[168px] overflow-y-auto pr-1">
+                  {RANK_TIERS.map((tier) => {
+                    const unlocked = effectiveRankPoints >= tier.minRp;
+                    const claimed = claimedRankRewards.has(tier.id);
+                    const isCurrent = myTier.id === tier.id;
+                    return (
+                      <div
+                        key={tier.id}
+                        className={`flex flex-col justify-between gap-2 rounded-lg border p-2.5 text-[11px] ${
+                          isCurrent
+                            ? 'border-amber-400/75 bg-amber-500/10'
+                            : unlocked
+                            ? 'border-emerald-500/35 bg-zinc-900/90'
+                            : 'border-white/10 bg-zinc-900/50 opacity-75'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold leading-tight" style={{ color: tier.colorHex }}>
+                              {tier.shortName}
+                            </span>
+                            <span className="font-mono-nums text-[10px] text-zinc-400">
+                              {tier.minRp.toLocaleString()}+
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-start gap-1 text-[10px] text-zinc-300 leading-snug">
+                            <Gift className="h-3 w-3 shrink-0 mt-0.5 text-amber-400" />
+                            <span>{tier.rewardLabel}</span>
+                          </div>
+                        </div>
+
+                        {claimed ? (
+                          <span className="flex items-center justify-center gap-1 rounded-md bg-emerald-500/15 py-1 text-[10px] font-bold text-emerald-300">
+                            <Check className="h-3 w-3" /> Đã nhận
+                          </span>
+                        ) : unlocked ? (
+                          <button
+                            type="button"
+                            disabled={claimingTierId === tier.id}
+                            onClick={() => handleClaimRankReward(tier.id)}
+                            className="rounded-md bg-amber-500 py-1 text-[10px] font-black text-zinc-950 hover:bg-amber-400 disabled:opacity-60"
+                          >
+                            {authUser
+                              ? claimingTierId === tier.id
+                                ? 'Đang nhận...'
+                                : 'Nhận thưởng'
+                              : 'Đăng nhập nhận'}
+                          </button>
+                        ) : (
+                          <span className="flex items-center justify-center gap-1 rounded-md bg-zinc-800/80 py-1 text-[10px] font-semibold text-zinc-500">
+                            <Lock className="h-2.5 w-2.5" /> Chưa đạt
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto space-y-2 max-h-[260px]">
                 {loadingRank ? (
                   <div className="py-12 text-center text-xs text-zinc-400">
                     Đang tải bảng xếp hạng...
@@ -2046,6 +2240,19 @@ export function LobbyScreen({
             setLobbyTab('armory');
             setArmorySubTab('characters');
           }}
+        />
+      )}
+
+      {showMyAccount && authUser && authToken && (
+        <MyAccountModal
+          authToken={authToken}
+          authUser={authUser}
+          onSyncSession={(nextToken, nextUser) => {
+            if (onSyncSession) onSyncSession(nextToken, nextUser);
+            else onSyncUser(nextUser);
+          }}
+          onLogout={onLogout}
+          onClose={() => setShowMyAccount(false)}
         />
       )}
     </div>

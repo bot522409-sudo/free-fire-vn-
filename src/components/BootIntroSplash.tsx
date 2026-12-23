@@ -123,13 +123,17 @@ export function BootIntroSplash({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // Auto-enter lobby shortly after loading finishes
+  // Wait for player click/tap or Enter/Space once loading finishes (no auto-enter)
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => {
-      triggerClose();
-    }, 1100);
-    return () => clearTimeout(timer);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        triggerClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
@@ -193,9 +197,12 @@ export function BootIntroSplash({
 
   return (
     <div
+      onClick={() => {
+        if (ready) triggerClose();
+      }}
       className={`fixed inset-0 z-[100] flex flex-col justify-between overflow-hidden bg-zinc-950 transition-opacity duration-500 ${
-        fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
-      }`}
+        ready ? 'cursor-pointer' : ''
+      } ${fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
     >
       {/* Ken Burns animated cinematic backdrop */}
       <div className="absolute inset-0 overflow-hidden">
@@ -285,14 +292,22 @@ export function BootIntroSplash({
         </p>
 
         {ready && (
-          <button
-            type="button"
-            onClick={triggerClose}
-            className="font-display mt-7 flex items-center gap-2.5 rounded-xl bg-amber-500 px-8 py-3.5 text-sm font-black tracking-wide text-zinc-950 shadow-2xl shadow-amber-500/35 hover:bg-amber-400 active:scale-[0.98]"
-          >
-            <Play className="h-4 w-4 fill-current" />
-            <span>VÀO SẢNH NGAY</span>
-          </button>
+          <div className="mt-7 flex flex-col items-center gap-2.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerClose();
+              }}
+              className="font-display flex items-center gap-2.5 rounded-xl bg-amber-500 px-9 py-4 text-sm font-black tracking-wider text-zinc-950 shadow-2xl shadow-amber-500/45 ring-2 ring-amber-200/70 transition-transform hover:scale-[1.03] hover:bg-amber-400 active:scale-[0.98] animate-pulse"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>CHẠM ĐỂ VÀO SẢNH</span>
+            </button>
+            <span className="text-[11px] font-semibold tracking-wider text-amber-200/90 uppercase">
+              Đã tải xong 100% · Nhấn chuột, chạm màn hình hoặc Enter để bắt đầu
+            </span>
+          </div>
         )}
       </div>
 
@@ -313,7 +328,11 @@ export function BootIntroSplash({
         </div>
 
         <div className="mt-2.5 flex items-center justify-between text-[11px] text-zinc-400">
-          <span>Gói tài nguyên HD · Bầu trời PBR · 20 Khu vực bản đồ</span>
+          <span>
+            {ready
+              ? 'Sẵn sàng! Chạm bất kỳ đâu hoặc nhấn nút để vào sảnh'
+              : 'Gói tài nguyên HD · Bầu trời PBR · 20 Khu vực bản đồ'}
+          </span>
           <span className="font-mono-nums text-zinc-300">Chế độ khách: 0 KC · Đăng nhập để lưu đồ</span>
         </div>
       </div>

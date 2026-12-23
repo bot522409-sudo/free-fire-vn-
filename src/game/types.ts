@@ -382,6 +382,15 @@ export interface MinimapBlip {
   type: 'loot' | 'gunfire' | 'drop' | 'ally' | 'enemy_human';
 }
 
+export interface DamageIndicator {
+  id: number;
+  angleDeg: number; // 0 = front (top of crosshair ring), +90 = right, 180 = behind, -90 = left
+  isHit: boolean;   // true = shot hit player, false = enemy shot nearby toward player
+  isHead: boolean;
+  createdAt: number;
+  label: string;
+}
+
 export interface HudSnapshot {
   mode: GameMode;
   fps: number;
@@ -476,6 +485,7 @@ export interface HudSnapshot {
   activeSkillCdMaxSec?: number;
   activeSkillStealth?: boolean;
   equippedPassives?: [PassiveCharacterId, PassiveCharacterId, PassiveCharacterId];
+  damageIndicators?: DamageIndicator[];
 }
 
 export interface FriendEntry {
@@ -543,22 +553,138 @@ export interface CareerStats {
   lwKills: number;
 }
 
+export type RankTierId =
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'platinum'
+  | 'diamond'
+  | 'heroic'
+  | 'master'
+  | 'grandmaster';
+
 export interface RankTierInfo {
+  id: RankTierId;
   name: string;
+  englishName: string;
   shortName: string;
   colorHex: string;
   minRp: number;
   nextRp: number;
+  subTiers: number; // e.g., 3 for Đồng I-III, 4 for Vàng I-IV, 5 for Cao Thủ/Heroic, 0 for Grandmaster
+  rewardGold: number; // Strictly NO diamonds in rank rewards!
+  rewardLabel: string;
+  rewardWeapon?: { weaponId: WeaponId; skinId: WeaponSkinId; label: string };
+  rewardCharacter?: { skinId: CharacterSkinId; label: string };
+  rewardGloo?: { skinId: GlooSkinId; label: string };
 }
 
+// Exact Free Fire Rank Progression (STRICTLY ZERO DIAMONDS in rewards)
+export const ADMIN_MIN_RANK_POINTS = 9999;
+
 export const RANK_TIERS: RankTierInfo[] = [
-  { name: 'Đồng', shortName: 'Đồng', colorHex: '#cd7f32', minRp: 0, nextRp: 1200 },
-  { name: 'Bạc', shortName: 'Bạc', colorHex: '#cbd5e1', minRp: 1200, nextRp: 1600 },
-  { name: 'Vàng', shortName: 'Vàng', colorHex: '#facc15', minRp: 1600, nextRp: 2100 },
-  { name: 'Bạch Kim', shortName: 'Bạch Kim', colorHex: '#38bdf8', minRp: 2100, nextRp: 2700 },
-  { name: 'Kim Cương', shortName: 'Kim Cương', colorHex: '#818cf8', minRp: 2700, nextRp: 3400 },
-  { name: 'Huyền Thoại', shortName: 'Huyền Thoại', colorHex: '#f97316', minRp: 3400, nextRp: 4200 },
-  { name: 'Thách Đấu', shortName: 'Thách Đấu', colorHex: '#ef4444', minRp: 4200, nextRp: 6000 },
+  {
+    id: 'bronze',
+    name: 'Đồng',
+    englishName: 'Bronze',
+    shortName: 'Đồng',
+    colorHex: '#cd7f32',
+    minRp: 0,
+    nextRp: 1300,
+    subTiers: 3,
+    rewardGold: 500,
+    rewardLabel: '500 Vàng',
+  },
+  {
+    id: 'silver',
+    name: 'Bạc',
+    englishName: 'Silver',
+    shortName: 'Bạc',
+    colorHex: '#cbd5e1',
+    minRp: 1300,
+    nextRp: 1600,
+    subTiers: 3,
+    rewardGold: 900,
+    rewardLabel: '900 Vàng',
+  },
+  {
+    id: 'gold',
+    name: 'Vàng',
+    englishName: 'Gold',
+    shortName: 'Vàng',
+    colorHex: '#facc15',
+    minRp: 1600,
+    nextRp: 2100,
+    subTiers: 4,
+    rewardGold: 1500,
+    rewardLabel: '1.500 Vàng + Skin M4A1 Titan Đặc Nhiệm',
+    rewardWeapon: { weaponId: 'm4a1', skinId: 'titanium_spec', label: 'M4A1 Titan Đặc Nhiệm' },
+  },
+  {
+    id: 'platinum',
+    name: 'Bạch Kim',
+    englishName: 'Platinum',
+    shortName: 'Bạch Kim',
+    colorHex: '#38bdf8',
+    minRp: 2100,
+    nextRp: 2700,
+    subTiers: 4,
+    rewardGold: 2200,
+    rewardLabel: '2.200 Vàng + Trang phục Đặc Nhiệm Băng Giá',
+    rewardCharacter: { skinId: 'arctic_ops', label: 'Đặc Nhiệm Băng Giá' },
+  },
+  {
+    id: 'diamond',
+    name: 'Kim Cương',
+    englishName: 'Diamond',
+    shortName: 'Kim Cương',
+    colorHex: '#818cf8',
+    minRp: 2700,
+    nextRp: 3200,
+    subTiers: 4,
+    rewardGold: 3200,
+    rewardLabel: '3.200 Vàng + Bom Keo Ngọc Lục Bảo',
+    rewardGloo: { skinId: 'emerald_jade', label: 'Bom Keo Ngọc Lục Bảo' },
+  },
+  {
+    id: 'heroic',
+    name: 'Huyền Thoại',
+    englishName: 'Heroic',
+    shortName: 'Huyền Thoại',
+    colorHex: '#f97316',
+    minRp: 3200,
+    nextRp: 4000,
+    subTiers: 5,
+    rewardGold: 4500,
+    rewardLabel: '4.500 Vàng + Skin AK-47 Huyết Nguyệt',
+    rewardWeapon: { weaponId: 'ak47', skinId: 'blood_moon', label: 'AK-47 Huyết Nguyệt' },
+  },
+  {
+    id: 'master',
+    name: 'Cao Thủ',
+    englishName: 'Master',
+    shortName: 'Cao Thủ',
+    colorHex: '#ec4899',
+    minRp: 4000,
+    nextRp: 5000,
+    subTiers: 0,
+    rewardGold: 6500,
+    rewardLabel: '6.500 Vàng + Trang phục Hiệp Sĩ Bóng Đêm',
+    rewardCharacter: { skinId: 'night_knight', label: 'Hiệp Sĩ Bóng Đêm' },
+  },
+  {
+    id: 'grandmaster',
+    name: 'Thách Đấu (Grandmaster)',
+    englishName: 'Grandmaster',
+    shortName: 'Thách Đấu',
+    colorHex: '#ef4444',
+    minRp: 5000,
+    nextRp: 10000,
+    subTiers: 0,
+    rewardGold: 10000,
+    rewardLabel: '10.000 Vàng + Trang phục Hắc Hoàng Đế + Huy hiệu Grandmaster',
+    rewardCharacter: { skinId: 'obsidian_phantom', label: 'Hắc Hoàng Đế' },
+  },
 ];
 
 export function getRankTier(rp: number): RankTierInfo {
@@ -567,6 +693,17 @@ export function getRankTier(rp: number): RankTierInfo {
     if (rp >= t.minRp) tier = t;
   }
   return tier;
+}
+
+const ROMAN_SUB_TIERS = ['I', 'II', 'III', 'IV', 'V'];
+
+export function getRankSubTier(rp: number): string {
+  const tier = getRankTier(rp);
+  if (tier.subTiers <= 0) return tier.name;
+  const span = Math.max(1, tier.nextRp - tier.minRp);
+  const progress = Math.min(0.999, Math.max(0, (rp - tier.minRp) / span));
+  const idx = Math.min(tier.subTiers - 1, Math.floor(progress * tier.subTiers));
+  return `${tier.name} ${ROMAN_SUB_TIERS[idx] ?? ''}`.trim();
 }
 
 export interface LeaderboardEntry {
@@ -649,6 +786,7 @@ export interface PlayerInventory {
   equippedCharacter: CharacterSkinId;
   unlockedGlooSkins: GlooSkinId[];
   equippedGloo: GlooSkinId;
+  claimedRankRewards?: string[];
   transactions: TransactionRecord[];
 }
 
@@ -658,6 +796,8 @@ export interface AuthUser {
   displayName: string;
   email?: string;
   authProvider?: 'local' | 'google';
+  hasPassword?: boolean;
+  passwordUpdatedAt?: number;
   isAdmin?: boolean;
   isInfinite?: boolean;
   inventory: PlayerInventory;
@@ -780,5 +920,6 @@ export const DEFAULT_INVENTORY: PlayerInventory = {
   equippedCharacter: 'street_panda',
   unlockedGlooSkins: ['ice_blue'],
   equippedGloo: 'ice_blue',
+  claimedRankRewards: [],
   transactions: [],
 };

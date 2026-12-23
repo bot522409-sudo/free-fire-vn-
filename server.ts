@@ -10,10 +10,13 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { buildVietQrPayload, VIETNAM_BANKS } from './server/vietqr.ts';
 import { CHARACTER_SKINS, GLOO_SKINS, WEAPON_SKINS } from './src/game/skins.ts';
 import {
+  ADMIN_MIN_RANK_POINTS,
   ALL_WEAPON_IDS,
   DEFAULT_CAREER_STATS,
   DEFAULT_INVENTORY,
+  getRankSubTier,
   getRankTier,
+  RANK_TIERS,
   WEAPONS,
 } from './src/game/types.ts';
 import type {
@@ -184,6 +187,7 @@ interface StoredUser {
   authProvider: 'local' | 'google';
   passwordHash: string;
   passwordSalt: string;
+  passwordUpdatedAt?: number;
   createdAt: number;
   inventory: PlayerInventory;
   stats: CareerStats;
@@ -284,6 +288,7 @@ function normalizeInventory(inv?: Partial<PlayerInventory>): PlayerInventory {
         ? inv.unlockedGlooSkins
         : ['ice_blue'],
     equippedGloo: inv.equippedGloo && GLOO_SKINS[inv.equippedGloo] ? inv.equippedGloo : 'ice_blue',
+    claimedRankRewards: Array.isArray(inv.claimedRankRewards) ? inv.claimedRankRewards : [],
     transactions: Array.isArray(inv.transactions) ? inv.transactions : [],
   };
 }
@@ -485,6 +490,14 @@ function isUserAdmin(u: StoredUser): boolean {
   return u.authProvider === 'google' && Boolean(u.email) && u.email?.toLowerCase() === ADMIN_EMAIL;
 }
 
+function getEffectiveStats(u: StoredUser): CareerStats {
+  const s = normalizeStats(u.stats);
+  if (isUserAdmin(u)) {
+    s.rankPoints = Math.max(ADMIN_MIN_RANK_POINTS, s.rankPoints);
+  }
+  return s;
+}
+
 function sanitizeUser(u: StoredUser) {
   const admin = isUserAdmin(u);
   return {
@@ -493,10 +506,12 @@ function sanitizeUser(u: StoredUser) {
     displayName: u.displayName,
     email: u.email,
     authProvider: u.authProvider,
+    hasPassword: Boolean(u.passwordHash && u.passwordSalt),
+    passwordUpdatedAt: u.passwordUpdatedAt,
     isAdmin: admin,
     isInfinite: admin,
     inventory: admin ? applyAdminInfiniteLoadout(u.inventory) : normalizeInventory(u.inventory),
-    stats: normalizeStats(u.stats),
+    stats: getEffectiveStats(u),
   };
 }
 
@@ -750,9 +765,11 @@ async function startServer() {
     }
 
     const entries: Omit<LeaderboardEntry, 'rank'>[] = Object.values(store.users).map((u) => {
-      const s = normalizeStats(u.stats);
-      const inv = normalizeInventory(u.inventory);
+      const admin = isUserAdmin(u);
+      const s = getEffectiveStats(u);
+      const inv = admin ? applyAdminInfiniteLoadout(u.inventory) : normalizeInventory(u.inventory);
       const tier = getRankTier(s.rankPoints);
+      const tierDisplay = getRankSubTier(s.rankPoints);
       const hsRate =
         s.totalKills > 0 ? Math.min(100, Math.round((s.totalHeadshots / s.totalKills) * 100)) : 0;
       return {
@@ -761,7 +778,7 @@ async function startServer() {
         username: u.username,
         characterSkin: inv.equippedCharacter,
         rankPoints: s.rankPoints,
-        tierName: tier.name,
+        tierName: tierDisplay,
         tierColor: tier.colorHex,
         booyahs: s.booyahs,
         totalKills: s.totalKills,
@@ -775,6 +792,9 @@ async function startServer() {
     });
 
     entries.sort((a, b) => {
+      const aAdmin = store.users[a.id] ? isUserAdmin(store.users[a.id]) : false;
+      const bAdmin = store.users[b.id] ? isUserAdmin(store.users[b.id]) : false;
+      if (aAdmin !== bAdmin) return aAdmin ? -1 : 1;
       if (modeParam === 'cs') {
         if (b.csWins !== a.csWins) return b.csWins - a.csWins;
         if (b.csKills !== a.csKills) return b.csKills - a.csKills;
@@ -813,7 +833,7 @@ async function startServer() {
     for (const fid of friendIds) {
       const fu = store.users[fid];
       if (!fu) continue;
-      const fs = normalizeStats(fu.stats);
+      const fs = getEffectiveStats(fu);
       const finv = isUserAdmin(fu) ? applyAdminInfiniteLoadout(fu.inventory) : normalizeInventory(fu.inventory);
       const tier = getRankTier(fs.rankPoints);
       const live = getLiveStatusForUser(fid);
@@ -823,7 +843,7 @@ async function startServer() {
         displayName: fu.displayName || fu.username,
         characterSkin: finv.equippedCharacter,
         rankPoints: fs.rankPoints,
-        tierName: tier.name,
+        tierName: getRankSubTier(fs.rankPoints),
         tierColor: tier.colorHex,
         isOnline: live.isOnline,
         mode: live.mode ?? 'lobby',
@@ -841,7 +861,7 @@ async function startServer() {
       const other = store.users[otherId];
       if (!other) continue;
       pendingMap.set(otherId, isIncoming ? 'in' : 'out');
-      const os = normalizeStats(other.stats);
+      const os = getEffectiveStats(other);
       const oinv = isUserAdmin(other) ? applyAdminInfiniteLoadout(other.inventory) : normalizeInventory(other.inventory);
       const tier = getRankTier(os.rankPoints);
       requests.push({
@@ -853,7 +873,7 @@ async function startServer() {
         displayName: other.displayName || other.username,
         characterSkin: oinv.equippedCharacter,
         rankPoints: os.rankPoints,
-        tierName: tier.name,
+        tierName: getRankSubTier(os.rankPoints),
         tierColor: tier.colorHex,
         createdAt: rq.createdAt,
       });
@@ -867,7 +887,7 @@ async function startServer() {
       const ou = store.users[c.userId];
       if (!ou) continue;
       seenOnline.add(c.userId);
-      const os = normalizeStats(ou.stats);
+      const os = getEffectiveStats(ou);
       const oinv = isUserAdmin(ou) ? applyAdminInfiniteLoadout(ou.inventory) : normalizeInventory(ou.inventory);
       const tier = getRankTier(os.rankPoints);
       onlinePlayers.push({
@@ -876,7 +896,7 @@ async function startServer() {
         displayName: ou.displayName || ou.username,
         characterSkin: oinv.equippedCharacter,
         rankPoints: os.rankPoints,
-        tierName: tier.name,
+        tierName: getRankSubTier(os.rankPoints),
         tierColor: tier.colorHex,
         mode: c.mode,
         roomCode: c.roomCode || '',
@@ -909,7 +929,7 @@ async function startServer() {
         const matchDisp = (u.displayName || '').toLowerCase().includes(q);
         if (!matchUser && !matchDisp) continue;
       }
-      const s = normalizeStats(u.stats);
+      const s = getEffectiveStats(u);
       const inv = isUserAdmin(u) ? applyAdminInfiniteLoadout(u.inventory) : normalizeInventory(u.inventory);
       const tier = getRankTier(s.rankPoints);
       const live = getLiveStatusForUser(u.id);
@@ -919,7 +939,7 @@ async function startServer() {
         displayName: u.displayName || u.username,
         characterSkin: inv.equippedCharacter,
         rankPoints: s.rankPoints,
-        tierName: tier.name,
+        tierName: getRankSubTier(s.rankPoints),
         tierColor: tier.colorHex,
         mode: live.mode ?? 'lobby',
         roomCode: live.roomCode || '',
@@ -1093,8 +1113,18 @@ async function startServer() {
 
     const userId = store.usernameIndex[rawUsername];
     const user = userId ? store.users[userId] : undefined;
-    if (!user || user.authProvider === 'google' || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
-      res.status(401).json({ error: 'Sai tên đăng nhập hoặc mật khẩu.' });
+    if (
+      !user ||
+      !user.passwordHash ||
+      !user.passwordSalt ||
+      !verifyPassword(password, user.passwordSalt, user.passwordHash)
+    ) {
+      res.status(401).json({
+        error:
+          user && (!user.passwordHash || !user.passwordSalt)
+            ? 'Tài khoản này chưa tạo mật khẩu dự phòng. Hãy đăng nhập Google rồi vào "Tài khoản của tôi" để tạo.'
+            : 'Sai tên đăng nhập hoặc mật khẩu.',
+      });
       return;
     }
 
@@ -1106,6 +1136,74 @@ async function startServer() {
     });
 
     res.json({ token, adminToken: null, user: sanitizeUser(user) });
+  });
+
+  // Set or update backup username & password (lets Google users log in even if Google is unavailable)
+  app.post('/api/auth/credentials', requireUser, (req: AuthedRequest, res) => {
+    const user = store.users[req.auth!.sub];
+    const rawUsername =
+      typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+    const newPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+    const currentPassword =
+      typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const hasExistingPassword = Boolean(user.passwordHash && user.passwordSalt);
+
+    const targetUsername = rawUsername || user.username;
+    if (!/^[a-z0-9_]{3,20}$/.test(targetUsername)) {
+      res.status(400).json({
+        error: 'Tên đăng nhập phải từ 3–20 ký tự (chữ thường, số hoặc dấu gạch dưới _).',
+      });
+      return;
+    }
+    if (newPassword.length < 6 || newPassword.length > 72) {
+      res.status(400).json({ error: 'Mật khẩu mới phải từ 6 đến 72 ký tự.' });
+      return;
+    }
+
+    // Require current password when updating an existing password outside a verified Google session
+    if (hasExistingPassword && req.auth!.emailVerified !== true) {
+      if (!verifyPassword(currentPassword, user.passwordSalt, user.passwordHash)) {
+        res.status(401).json({ error: 'Mật khẩu hiện tại không đúng.' });
+        return;
+      }
+    }
+
+    const existingOwnerId = store.usernameIndex[targetUsername];
+    if (existingOwnerId && existingOwnerId !== user.id) {
+      res.status(409).json({ error: 'Tên đăng nhập này đã có người sử dụng.' });
+      return;
+    }
+
+    if (targetUsername !== user.username) {
+      if (store.usernameIndex[user.username] === user.id) {
+        delete store.usernameIndex[user.username];
+      }
+      user.username = targetUsername;
+      store.usernameIndex[targetUsername] = user.id;
+    }
+
+    const { salt, hash } = hashPassword(newPassword);
+    user.passwordSalt = salt;
+    user.passwordHash = hash;
+    user.passwordUpdatedAt = Date.now();
+    saveStore();
+
+    const freshToken = signToken({
+      sub: user.id,
+      role: 'user',
+      username: user.username,
+      email: req.auth!.email ?? user.email,
+      emailVerified: req.auth!.emailVerified,
+      exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+    });
+
+    res.json({
+      token: freshToken,
+      user: sanitizeUser(user),
+      message: hasExistingPassword
+        ? 'Đã cập nhật thông tin đăng nhập dự phòng!'
+        : 'Đã tạo tên đăng nhập & mật khẩu dự phòng thành công!',
+    });
   });
 
   app.post('/api/auth/google', async (req, res) => {
@@ -1610,13 +1708,77 @@ async function startServer() {
       goldEarned = kills * 90 + (booyah ? 620 : Math.max(50, (34 - placement) * 18));
     }
 
-    user.stats.rankPoints = Math.max(0, user.stats.rankPoints + rankPointsDelta);
+    user.stats.rankPoints = isUserAdmin(user)
+      ? Math.max(ADMIN_MIN_RANK_POINTS, user.stats.rankPoints + Math.max(0, rankPointsDelta))
+      : Math.max(0, user.stats.rankPoints + rankPointsDelta);
     if (!isUserAdmin(user)) {
       user.inventory.gold += goldEarned;
     }
     saveStore();
 
     res.json({ goldEarned, rankPointsDelta, user: sanitizeUser(user) });
+  });
+
+  // 3.5 Claim Free Fire Rank Tier Rewards (STRICTLY NO DIAMONDS — Gold + Skins/Gloo only)
+  app.post('/api/rank/claim', requireUser, (req: AuthedRequest, res) => {
+    const tierId = typeof req.body?.tierId === 'string' ? req.body.tierId : '';
+    const tier = RANK_TIERS.find((t) => t.id === tierId);
+    if (!tier) {
+      res.status(400).json({ error: 'Hạng không hợp lệ.' });
+      return;
+    }
+
+    const user = store.users[req.auth!.sub];
+    user.inventory = normalizeInventory(user.inventory);
+    const effectiveStats = getEffectiveStats(user);
+
+    if (effectiveStats.rankPoints < tier.minRp) {
+      res.status(400).json({ error: `Cần đạt ${tier.minRp.toLocaleString()} RP (${tier.name}) để nhận thưởng.` });
+      return;
+    }
+
+    const claimed = new Set(user.inventory.claimedRankRewards ?? []);
+    if (claimed.has(tier.id)) {
+      res.status(400).json({ error: 'Bạn đã nhận phần thưởng hạng này rồi.' });
+      return;
+    }
+
+    claimed.add(tier.id);
+    user.inventory.claimedRankRewards = Array.from(claimed);
+
+    // Strictly NO diamonds granted — only Gold + cosmetics
+    if (!isUserAdmin(user)) {
+      user.inventory.gold += tier.rewardGold;
+      if (tier.rewardWeapon) {
+        const list = new Set(user.inventory.unlockedWeaponSkins[tier.rewardWeapon.weaponId] ?? ['default']);
+        list.add(tier.rewardWeapon.skinId);
+        user.inventory.unlockedWeaponSkins[tier.rewardWeapon.weaponId] = Array.from(list);
+      }
+      if (tier.rewardCharacter) {
+        const list = new Set(user.inventory.unlockedCharacters);
+        list.add(tier.rewardCharacter.skinId);
+        user.inventory.unlockedCharacters = Array.from(list);
+      }
+      if (tier.rewardGloo) {
+        const list = new Set(user.inventory.unlockedGlooSkins);
+        list.add(tier.rewardGloo.skinId);
+        user.inventory.unlockedGlooSkins = Array.from(list);
+      }
+    }
+
+    user.inventory.transactions = [
+      {
+        id: crypto.randomUUID(),
+        title: `Thưởng Rank ${tier.name}`,
+        amountLabel: tier.rewardLabel,
+        method: 'Xếp Hạng',
+        createdAt: Date.now(),
+      },
+      ...user.inventory.transactions,
+    ].slice(0, 40);
+
+    saveStore();
+    res.json({ claimedTierId: tier.id, rewardLabel: tier.rewardLabel, user: sanitizeUser(user) });
   });
 
   // 4. Exclusive Owner Admin Panel (Strictly locked to Google account bot522409@gmail.com)
@@ -1650,7 +1812,7 @@ async function startServer() {
           authProvider: u.authProvider,
           diamonds: inv.diamonds,
           gold: inv.gold,
-          rankPoints: normalizeStats(u.stats).rankPoints,
+          rankPoints: getEffectiveStats(u).rankPoints,
           unlockedCount: wSkinCount + inv.unlockedCharacters.length + inv.unlockedGlooSkins.length,
         };
       });

@@ -72,7 +72,7 @@ export function AuthModal({ onSuccess, onClose }: AuthModalProps) {
       } else if (code === 'auth/unauthorized-domain') {
         setError('Tên miền hiện tại chưa được cấp quyền đăng nhập Google.');
       } else {
-        setError('Không thể đăng nhập bằng Google lúc này. Vui lòng thử lại.');
+        setError('Không thể đăng nhập bằng Google lúc này. Nếu đã tạo mật khẩu dự phòng trong "Tài khoản của tôi", bạn có thể đăng nhập bằng tên & mật khẩu bên dưới.');
       }
     } finally {
       setGoogleLoading(false);

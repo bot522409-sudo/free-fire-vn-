@@ -70,23 +70,27 @@ export function Lobby3DPreview({
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xeef4ff, 0x262936, 0.92);
+    const hemi = new THREE.HemisphereLight(0xf3f7ff, 0x2c3244, 1.08);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff5e4, 2.2);
-    key.position.set(2.4, 4.2, 4.4);
+    const key = new THREE.DirectionalLight(0xfff7e8, 2.55);
+    key.position.set(2.4, 4.4, 4.6);
     key.castShadow = !isSoftwareGl && graphics.shadows !== 'off';
     key.shadow.mapSize.set(1024, 1024);
     scene.add(key);
 
-    // Soft cool fill so face & pinstripe folds never crush dark
-    const fill = new THREE.DirectionalLight(0xc7dcff, 0.95);
-    fill.position.set(-3.2, 2.2, 2.6);
+    // Soft cool fill so face & armor bevels never crush dark
+    const fill = new THREE.DirectionalLight(0xd4e4ff, 1.15);
+    fill.position.set(-3.4, 2.3, 2.8);
     scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xc084fc, 1.15);
-    rim.position.set(-2.5, 2.8, -3.2);
+    const rim = new THREE.DirectionalLight(0xc084fc, 1.65);
+    rim.position.set(-2.4, 2.9, -3.2);
     scene.add(rim);
+
+    const warmRim = new THREE.DirectionalLight(0xfbbf24, 0.95);
+    warmRim.position.set(2.8, 2.1, -2.8);
+    scene.add(warmRim);
 
     // Sleek neon-lit studio podium pedestal
     const podiumGroup = new THREE.Group();

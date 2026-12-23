@@ -176,6 +176,11 @@ export default function App() {
     setAuthUser(user);
   }, []);
 
+  const handleSyncSession = useCallback((nextToken: string, nextUser: AuthUser) => {
+    setAuthToken(nextToken);
+    setAuthUser(nextUser);
+  }, []);
+
   const handleAuthSuccess = useCallback(
     (token: string, user: AuthUser, nextAdminToken?: string | null) => {
       setAuthToken(token);
@@ -410,6 +415,7 @@ export default function App() {
           onUpdateSettings={handleUpdateSettings}
           onUpdateInventory={handleUpdateGuestInventory}
           onSyncUser={handleSyncUser}
+          onSyncSession={handleSyncSession}
           onOpenAuth={() => setShowAuth(true)}
           onLogout={handleLogout}
           onOpenAdmin={() => setShowAdmin(true)}

@@ -13,6 +13,7 @@ import {
   ALL_WEAPON_IDS,
   CharacterSkinId,
   CsPhase,
+  DamageIndicator,
   DEFAULT_FF_SENSITIVITY,
   DifficultyLevel,
   FloatingDamage,
@@ -313,6 +314,8 @@ export class BattleRoyaleEngine {
   private skillAuraRing: THREE.Mesh | null = null;
   private isStealthed = false;
   private josephBoostUntil = 0;
+  private damageIndicators: DamageIndicator[] = [];
+  private damageIndicatorSeq = 1;
   private killStreak = 0;
   private lastKillAt = 0;
   private killBannerSeq = 0;
@@ -641,6 +644,11 @@ export class BattleRoyaleEngine {
               expiresAt: performance.now() + 2400,
               type: 'enemy_human',
             });
+            const shooter = this.remotePlayers.get(data.peerId);
+            const isAlly = (this.mode === 'cs' || this.mode === 'lw') && shooter?.team === this.csMyTeam;
+            if (!isAlly) {
+              this.pushDamageIndicator(data.sx, data.sz, false, false, shooter?.name || 'Địch');
+            }
           }
           const rp = this.remotePlayers.get(data.peerId);
           if (rp) {
@@ -653,6 +661,10 @@ export class BattleRoyaleEngine {
           if (dist < 45) this.sound.playGlooDeploy();
         },
         onDamagedByPlayer: (data) => {
+          const attacker = this.remotePlayers.get(data.attackerPeerId);
+          if (attacker) {
+            this.pushDamageIndicator(attacker.x, attacker.z, true, Boolean(data.headshot), data.attackerName);
+          }
           this.applyDamageToPlayer(
             data.damage,
             data.attackerName,
@@ -3333,9 +3345,12 @@ export class BattleRoyaleEngine {
 
     bot.rig.muzzlePoint.getWorldPosition(_v1);
     const distToPlayer = Math.hypot(bot.x - this.playerX, bot.z - this.playerZ);
-    if (distToPlayer < 85) {
-      this.sound.playGunshot(bot.weaponId, Math.max(0.06, 0.46 * (1 - distToPlayer / 85)));
+    if (distToPlayer < 95) {
+      this.sound.playGunshot(bot.weaponId, Math.max(0.06, 0.46 * (1 - distToPlayer / 95)));
       this.gunfirePings.push({ x: bot.x, z: bot.z, expiresAt: now + 2000 });
+      if (target.isPlayer && this.matchStatus === 'playing') {
+        this.pushDamageIndicator(bot.x, bot.z, false, false, bot.name);
+      }
     }
 
     const isPro = this.settings.difficulty === 'pro';
@@ -3378,6 +3393,7 @@ export class BattleRoyaleEngine {
         const dmg = Math.round(
           def.damage * (isPro ? 0.88 : 0.66) * (isHead ? 1.48 : 1.0)
         );
+        this.pushDamageIndicator(bot.x, bot.z, true, isHead, bot.name);
         this.applyDamageToPlayer(dmg, bot.name, def.name, false);
         this.spawnSparks(hit.point, true);
       } else if (
@@ -3628,10 +3644,45 @@ export class BattleRoyaleEngine {
     return _raycaster.intersectObjects(hitboxes, false).length > 0;
   }
 
+  private pushDamageIndicator(
+    attackerX: number,
+    attackerZ: number,
+    isHit: boolean,
+    isHead: boolean,
+    label: string
+  ) {
+    const now = performance.now();
+    const dx = attackerX - this.playerX;
+    const dz = attackerZ - this.playerZ;
+    if (dx * dx + dz * dz < 0.04) return;
+    const fwdDot = dx * Math.sin(this.playerYaw) + dz * Math.cos(this.playerYaw);
+    const rightDot = dx * -Math.cos(this.playerYaw) + dz * Math.sin(this.playerYaw);
+    const angleDeg = (Math.atan2(rightDot, fwdDot) * 180) / Math.PI;
+
+    // Deduplicate nearby shooter entries within 22 degrees so the ring stays clean
+    this.damageIndicators = this.damageIndicators.filter((d) => {
+      if (now - d.createdAt > 1750) return false;
+      const diff = Math.abs((((d.angleDeg - angleDeg) % 360) + 540) % 360 - 180);
+      return diff > 22 || (d.isHit && !isHit);
+    });
+    this.damageIndicators.push({
+      id: this.damageIndicatorSeq++,
+      angleDeg,
+      isHit,
+      isHead,
+      createdAt: now,
+      label,
+    });
+    if (this.damageIndicators.length > 5) {
+      this.damageIndicators.splice(0, this.damageIndicators.length - 5);
+    }
+  }
+
   private pushHud(force = false) {
     const now = performance.now();
     if (!force && now - this.lastHudPush < 65) return;
     this.lastHudPush = now;
+    this.damageIndicators = this.damageIndicators.filter((d) => now - d.createdAt <= 1750);
 
     const aliveBots = this.bots.filter((b) => b.alive).length;
     const aliveRemoteEnemies = Array.from(this.remotePlayers.values()).filter(
@@ -3812,6 +3863,7 @@ export class BattleRoyaleEngine {
         PassiveCharacterId,
         PassiveCharacterId,
       ],
+      damageIndicators: this.damageIndicators.map((d) => ({ ...d })),
     });
   }
 

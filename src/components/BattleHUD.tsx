@@ -224,6 +224,56 @@ export function BattleHUD({
         </div>
       )}
 
+      {/* Free Fire-style Directional Gunshot / Damage Indicator Ring (with Gun Icon) */}
+      {hud.matchStatus === 'playing' &&
+        !paused &&
+        hud.damageIndicators &&
+        hud.damageIndicators.length > 0 && (
+          <div className="pointer-events-none fixed left-1/2 top-1/2 z-20 h-[250px] w-[250px] -translate-x-1/2 -translate-y-1/2">
+            {hud.damageIndicators.map((ind) => (
+              <div
+                key={ind.id}
+                className="absolute inset-0 flex items-start justify-center transition-opacity duration-150"
+                style={{
+                  transform: `rotate(${ind.angleDeg}deg)`,
+                  opacity: ind.isHit ? 1 : 0.85,
+                }}
+              >
+                <div className="flex flex-col items-center -mt-1">
+                  {/* Sharp directional arc/chevron pointing straight toward the shooter */}
+                  <div
+                    className={`h-0 w-0 border-x-[12px] border-b-[14px] border-x-transparent ${
+                      ind.isHead
+                        ? 'border-b-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.95)]'
+                        : ind.isHit
+                        ? 'border-b-red-500 drop-shadow-[0_0_10px_rgba(239,68,68,0.95)]'
+                        : 'border-b-orange-400 drop-shadow-[0_0_8px_rgba(251,146,60,0.85)]'
+                    }`}
+                  />
+                  {/* Gun icon badge showing exact direction enemy shot came from */}
+                  <div
+                    className={`mt-1 flex items-center justify-center rounded-md border px-1.5 py-0.5 shadow-lg ${
+                      ind.isHit
+                        ? 'border-red-400/90 bg-red-950/90 text-red-200'
+                        : 'border-orange-300/80 bg-zinc-950/85 text-orange-300'
+                    }`}
+                    style={{ transform: `rotate(${-ind.angleDeg}deg)` }}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-3.5 w-3.5"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M2 8.5h15.5l1.2-1.5H22v3h-2.5l-1 1.2H14l-.8 1.8h-2.6l-.8-1.8H8.2l-1.5 5.3H3.8l1.2-5.3H2V8.5zm12.8 1.8h1.8v-.8h-1.8v.8z" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
       {/* Dynamic Crosshair (hidden while shop / buy / Lone Wolf pick cursor is active) */}
       {hud.matchStatus === 'playing' &&
         !paused &&

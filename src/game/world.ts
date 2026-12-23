@@ -802,70 +802,84 @@ export function createSoldierModel(options: {
   const cargoTex = getCargoTex();
   const hairTex = getHairTex();
 
-  const clothMat = new THREE.MeshStandardMaterial({
+  const clothMat = new THREE.MeshPhysicalMaterial({
     map: weaveTex,
     bumpMap: bumpTex,
-    bumpScale: 0.014,
+    bumpScale: 0.022,
     color: clothColor,
-    roughness: 0.78,
-    metalness: 0.08,
+    roughness: 0.62,
+    metalness: 0.14,
+    sheen: 0.45,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color(0xffffff),
   });
   const vestMat = options.isPlayer
     ? new THREE.MeshPhysicalMaterial({
         map: weaveTex,
         bumpMap: bumpTex,
-        bumpScale: 0.02,
+        bumpScale: 0.028,
         color: armorColor,
-        roughness: 0.22,
-        metalness: 0.76,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.14,
+        roughness: 0.16,
+        metalness: 0.84,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.1,
+        reflectivity: 0.95,
       })
-    : new THREE.MeshStandardMaterial({
+    : new THREE.MeshPhysicalMaterial({
         map: weaveTex,
         color: armorColor,
-        roughness: 0.28,
-        metalness: 0.68,
+        roughness: 0.24,
+        metalness: 0.72,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.18,
       });
-  const trimMat = new THREE.MeshStandardMaterial({
+  const trimMat = new THREE.MeshPhysicalMaterial({
     color: trimColor,
     emissive: trimColor,
-    emissiveIntensity: 0.85,
-    roughness: 0.16,
-    metalness: 0.92,
+    emissiveIntensity: 1.35,
+    roughness: 0.1,
+    metalness: 0.96,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
   });
-  const darkMetalMat = new THREE.MeshStandardMaterial({
-    color: 0x16191f,
-    roughness: 0.3,
-    metalness: 0.84,
+  const darkMetalMat = new THREE.MeshPhysicalMaterial({
+    color: 0x161922,
+    roughness: 0.22,
+    metalness: 0.9,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.16,
   });
   const skinMat = new THREE.MeshStandardMaterial({
     map: humanSkinTex,
     color: 0xf4dfd0,
-    roughness: 0.56,
+    roughness: 0.48,
     metalness: 0.02,
   });
   const faceMat = new THREE.MeshStandardMaterial({
     map: humanFaceTex,
     color: 0xf7e6da,
-    roughness: 0.52,
+    roughness: 0.44,
     metalness: 0.02,
   });
-  const visorMat = new THREE.MeshStandardMaterial({
+  const visorMat = new THREE.MeshPhysicalMaterial({
     color: visorColor,
     emissive: visorColor,
-    emissiveIntensity: 1.05,
-    roughness: 0.08,
-    metalness: 0.94,
+    emissiveIntensity: 1.55,
+    roughness: 0.05,
+    metalness: 0.96,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
   });
-  const wingMat = new THREE.MeshStandardMaterial({
+  const wingMat = new THREE.MeshPhysicalMaterial({
     color: trimColor,
     emissive: visorColor,
-    emissiveIntensity: 0.85,
-    roughness: 0.18,
-    metalness: 0.65,
+    emissiveIntensity: 1.35,
+    roughness: 0.12,
+    metalness: 0.72,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.92,
     side: THREE.DoubleSide,
   });
 
@@ -2019,6 +2033,21 @@ export function createSoldierModel(options: {
   const setCharacterSkin = (skinId: CharacterSkinId) => {
     const def = CHARACTER_SKINS[skinId] ?? CHARACTER_SKINS.street_panda;
     setCharacterColors(def.clothColor, def.armorColor, def.visorColor, def.trimColor);
+    const rarityBoost =
+      def.rarity === 'Thần Thoại'
+        ? 1.95
+        : def.rarity === 'Huyền Thoại'
+        ? 1.55
+        : def.rarity === 'Sử Thi'
+        ? 1.25
+        : 0.85;
+    trimMat.emissiveIntensity = rarityBoost;
+    visorMat.emissiveIntensity = rarityBoost + 0.25;
+    wingMat.emissiveIntensity = rarityBoost + 0.15;
+    vestMat.roughness =
+      def.rarity === 'Thần Thoại' || def.rarity === 'Huyền Thoại' ? 0.13 : 0.2;
+    vestMat.metalness =
+      def.rarity === 'Thần Thoại' ? 0.9 : def.rarity === 'Huyền Thoại' ? 0.84 : 0.72;
     applySkinVisuals(def.helmetStyle, def.accessory ?? 'none');
   };
 
