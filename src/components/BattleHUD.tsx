@@ -2,6 +2,7 @@ import {
   Coins,
   Crosshair,
   HeartPulse,
+  Music,
   Pause,
   RotateCcw,
   Shield,
@@ -30,6 +31,7 @@ import {
 } from '../game/types';
 import { Minimap } from './Minimap';
 import { SensitivityPanel } from './SensitivityPanel';
+import { SettingsModal, resolveSniperFireMode } from './SettingsModal';
 
 const SHOP_WEAPONS: WeaponId[] = ['mp40', 'ump', 'vector', 'm1887', 'm1014', 'scar', 'ak47', 'm4a1', 'groza', 'awm'];
 const SHOP_CATEGORIES = [
@@ -96,6 +98,16 @@ export function BattleHUD({
 
   const [lwPick, setLwPick] = useState<[WeaponId, WeaponId]>(['ak47', 'm1887']);
   const [shopCat, setShopCat] = useState<'all' | 'AR' | 'SMG' | 'SG' | 'SR'>('all');
+  const [fullSettingsOpen, setFullSettingsOpen] = useState(false);
+
+  const crosshairStyle = settings.crosshairStyle ?? 'classic';
+  const hitmarkerStyle = settings.hitmarkerStyle ?? 'new';
+  const damageIndicator = settings.damageIndicator ?? 'new';
+  const visualEffect = settings.visualEffect ?? 'classic';
+  const leftFireMode = settings.leftFireButton ?? 'always';
+  const sniperFireMode = resolveSniperFireMode(settings);
+  const showLeftFireBtn =
+    leftFireMode === 'always' || (leftFireMode === 'scope_only' && hud.isAds);
 
   const goldEarned =
     hud.mode === 'lw'
@@ -274,7 +286,7 @@ export function BattleHUD({
           </div>
         )}
 
-      {/* Dynamic Crosshair (hidden while shop / buy / Lone Wolf pick cursor is active) */}
+      {/* Dynamic Crosshair (respects classic / dot / new Free Fire styles) */}
       {hud.matchStatus === 'playing' &&
         !paused &&
         !isSniperScoped &&
@@ -282,50 +294,70 @@ export function BattleHUD({
         !(isLwBuy && hud.lwPicker === 'player') && (
         <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
           <div
-            className={`h-1.5 w-1.5 rounded-full ${
-              hud.isTargetLocked ? 'bg-red-500 scale-125' : 'bg-white'
-            }`}
+            className={`rounded-full ${
+              crosshairStyle === 'dot' ? 'h-2.5 w-2.5 ring-2 ring-black/60' : 'h-1.5 w-1.5'
+            } ${hud.isTargetLocked ? 'bg-red-500 scale-125' : 'bg-white'}`}
           />
-          <div
-            className={`absolute left-1/2 w-0.5 h-2.5 -translate-x-1/2 ${
-              hud.isTargetLocked ? 'bg-red-500' : 'bg-white/90'
-            }`}
-            style={{ bottom: `${gapPx}px` }}
-          />
-          <div
-            className={`absolute left-1/2 w-0.5 h-2.5 -translate-x-1/2 ${
-              hud.isTargetLocked ? 'bg-red-500' : 'bg-white/90'
-            }`}
-            style={{ top: `${gapPx}px` }}
-          />
-          <div
-            className={`absolute top-1/2 h-0.5 w-2.5 -translate-y-1/2 ${
-              hud.isTargetLocked ? 'bg-red-500' : 'bg-white/90'
-            }`}
-            style={{ right: `${gapPx}px` }}
-          />
-          <div
-            className={`absolute top-1/2 h-0.5 w-2.5 -translate-y-1/2 ${
-              hud.isTargetLocked ? 'bg-red-500' : 'bg-white/90'
-            }`}
-            style={{ left: `${gapPx}px` }}
-          />
+          {crosshairStyle !== 'dot' && (
+            <>
+              <div
+                className={`absolute left-1/2 w-0.5 ${
+                  crosshairStyle === 'new' ? 'h-3' : 'h-2.5'
+                } -translate-x-1/2 ${hud.isTargetLocked ? 'bg-red-500' : 'bg-white/90'}`}
+                style={{ bottom: `${gapPx}px` }}
+              />
+              <div
+                className={`absolute left-1/2 w-0.5 ${
+                  crosshairStyle === 'new' ? 'h-3' : 'h-2.5'
+                } -translate-x-1/2 ${hud.isTargetLocked ? 'bg-red-500' : 'bg-white/90'}`}
+                style={{ top: `${gapPx}px` }}
+              />
+              <div
+                className={`absolute top-1/2 h-0.5 ${
+                  crosshairStyle === 'new' ? 'w-3' : 'w-2.5'
+                } -translate-y-1/2 ${hud.isTargetLocked ? 'bg-red-500' : 'bg-white/90'}`}
+                style={{ right: `${gapPx}px` }}
+              />
+              <div
+                className={`absolute top-1/2 h-0.5 ${
+                  crosshairStyle === 'new' ? 'w-3' : 'w-2.5'
+                } -translate-y-1/2 ${hud.isTargetLocked ? 'bg-red-500' : 'bg-white/90'}`}
+                style={{ left: `${gapPx}px` }}
+              />
+              {crosshairStyle === 'new' && (
+                <div
+                  className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border ${
+                    hud.isTargetLocked ? 'border-red-500/75' : 'border-white/35'
+                  }`}
+                  style={{ width: `${gapPx * 2 + 12}px`, height: `${gapPx * 2 + 12}px` }}
+                />
+              )}
+            </>
+          )}
         </div>
       )}
 
-      {/* Hitmarker X */}
+      {/* Hitmarker X (respects classic / bold new style & visualEffect) */}
       {showHitmarker && hud.matchStatus === 'playing' && (
         <div className="animate-hitmarker pointer-events-none absolute left-1/2 top-1/2">
           <svg
-            width="28"
-            height="28"
+            width={hitmarkerStyle === 'new' ? '34' : '28'}
+            height={hitmarkerStyle === 'new' ? '34' : '28'}
             viewBox="0 0 28 28"
-            className={hud.hitmarkerHeadshot ? 'text-red-500' : 'text-amber-300'}
+            className={
+              hud.hitmarkerHeadshot
+                ? visualEffect === 'no_blood'
+                  ? 'text-amber-400'
+                  : visualEffect === 'dark'
+                  ? 'text-purple-400'
+                  : 'text-red-500'
+                : 'text-amber-300'
+            }
           >
             <path
               d="M5 5L11 11M23 5L17 11M5 23L11 17M23 23L17 17"
               stroke="currentColor"
-              strokeWidth="2.6"
+              strokeWidth={hitmarkerStyle === 'new' ? '3.4' : '2.4'}
               strokeLinecap="round"
             />
           </svg>
@@ -338,10 +370,16 @@ export function BattleHUD({
           key={d.id}
           className={`animate-damage-float pointer-events-none absolute font-display font-mono-nums font-bold drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] ${
             d.headshot
-              ? 'text-2xl text-red-500'
+              ? `${damageIndicator === 'new' ? 'text-3xl tracking-wide' : 'text-2xl'} ${
+                  visualEffect === 'no_blood'
+                    ? 'text-amber-400'
+                    : visualEffect === 'dark'
+                    ? 'text-fuchsia-400'
+                    : 'text-red-500'
+                }`
               : d.armorHit
-              ? 'text-lg text-amber-300'
-              : 'text-lg text-white'
+              ? `${damageIndicator === 'new' ? 'text-xl' : 'text-lg'} text-amber-300`
+              : `${damageIndicator === 'new' ? 'text-xl' : 'text-lg'} text-white`
           }`}
           style={{ left: `${d.x}px`, top: `${d.y}px` }}
         >
@@ -701,10 +739,20 @@ export function BattleHUD({
             <span className="font-mono-nums">{hud.humanCountInRoom} người</span>
             {hud.roomCode && (
               <span className="ml-1 rounded bg-amber-500/20 px-1.5 py-0.5 font-mono-nums text-[10px] font-bold text-amber-300">
-                #{hud.roomCode}
+                #{hud.roomCode}{hud.noBots ? ' · 0 BOT' : ''}
               </span>
             )}
           </div>
+          {hud.mode === 'lw' && hud.roomCode && hud.noBots && hud.humanCountInRoom < 2 && (
+            <div className="pointer-events-none fixed left-1/2 top-24 z-30 -translate-x-1/2 rounded-xl border border-amber-400/50 bg-zinc-950/90 px-5 py-2.5 text-center shadow-2xl">
+              <div className="font-display text-sm font-bold text-amber-300">
+                Đang chờ đối thủ nhập mã #{hud.roomCode}
+              </div>
+              <div className="text-[11px] text-zinc-300">
+                Chế độ Độc Lang 1v1 · 100% Online · Không có Bot
+              </div>
+            </div>
+          )}
 
           {settings.graphics.showFps && (
             <div className="rounded-lg border border-white/10 bg-zinc-950/85 px-3 py-2 font-mono-nums text-xs font-bold text-emerald-400">
@@ -844,6 +892,16 @@ export function BattleHUD({
               <span className="text-[10px] text-zinc-400">[G]</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => engineRef.current?.triggerEmote()}
+              title="Nhảy ăn mừng [V]"
+              className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-2 text-xs font-semibold text-sky-300 hover:border-sky-400/60"
+            >
+              <Music className="h-3.5 w-3.5" />
+              <span className="text-[10px] text-zinc-400">[V]</span>
+            </button>
+
             {hud.activeSkillId && (() => {
               const sk = ACTIVE_CHARACTERS[hud.activeSkillId];
               const cd = hud.activeSkillCdSec ?? 0;
@@ -948,8 +1006,15 @@ export function BattleHUD({
                         />
                       )}
                     </div>
-                    <div className="font-mono-nums text-[11px] text-zinc-300">
-                      {slot ? `${slot.mag} / ${isInfinite ? '∞' : slot.reserve}` : '--'}
+                    <div className="font-mono-nums flex items-center gap-1.5 text-[11px] text-zinc-300">
+                      <span>
+                        {slot ? (isInfinite ? '∞ / ∞' : `${slot.mag} / ${slot.reserve}`) : '--'}
+                      </span>
+                      {slot && isInfinite && (
+                        <span className="rounded bg-purple-600/30 px-1 py-0.2 text-[9px] font-bold text-purple-200">
+                          HẮC ĐẾ
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span className="text-[10px] font-semibold text-zinc-500">[{slotIdx + 1}]</span>
@@ -1015,16 +1080,28 @@ export function BattleHUD({
             >
               <span>CHẠY</span>
             </button>
-            <button
-              type="button"
-              onPointerDown={() => engineRef.current?.setTouchFire(true)}
-              onPointerUp={() => engineRef.current?.setTouchFire(false)}
-              onPointerLeave={() => engineRef.current?.setTouchFire(false)}
-              onPointerCancel={() => engineRef.current?.setTouchFire(false)}
-              className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white/35 bg-zinc-950/65 font-display text-[10px] font-black text-white shadow-lg backdrop-blur-sm active:scale-95 active:border-amber-400 active:bg-red-600/80"
-            >
-              BẮN
-            </button>
+            {showLeftFireBtn && (
+              <button
+                type="button"
+                onPointerDown={() => engineRef.current?.setTouchFire(true)}
+                onPointerUp={() => engineRef.current?.setTouchFire(false)}
+                onPointerLeave={() => engineRef.current?.setTouchFire(false)}
+                onPointerCancel={() => engineRef.current?.setTouchFire(false)}
+                className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white/35 bg-zinc-950/65 font-display text-[10px] font-black text-white shadow-lg backdrop-blur-sm active:scale-95 active:border-amber-400 active:bg-red-600/80"
+              >
+                BẮN
+              </button>
+            )}
+            {settings.quickWeaponSwitch !== false && (
+              <button
+                type="button"
+                onClick={() => engineRef.current?.quickSwitchWeapon()}
+                aria-label="Đổi súng nhanh"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-sky-400/50 bg-zinc-950/75 text-xs font-black text-sky-300 backdrop-blur-sm active:scale-95"
+              >
+                ⇄
+              </button>
+            )}
           </div>
 
           <div
@@ -1194,6 +1271,16 @@ export function BattleHUD({
               <HeartPulse className="h-4 w-4 text-emerald-300" />
               <span className="font-mono-nums leading-none">{isInfinite ? '∞' : hud.medkits}</span>
             </button>
+
+            {/* Emote Dance (Bottom Center) */}
+            <button
+              type="button"
+              onClick={() => engineRef.current?.triggerEmote()}
+              aria-label="Nhảy ăn mừng"
+              className="absolute bottom-2 left-32 flex h-10 w-10 items-center justify-center rounded-full border-2 border-sky-400/60 bg-zinc-950/70 text-sky-300 backdrop-blur-sm active:scale-95"
+            >
+              <Music className="h-4 w-4" />
+            </button>
           </div>
         </>
       )}
@@ -1238,7 +1325,57 @@ export function BattleHUD({
                 </div>
               </div>
 
+              <div className="rounded-xl border border-sky-400/30 bg-zinc-950/80 p-3">
+                <div className="mb-1.5 text-[11px] font-bold text-sky-300">
+                  Súng ngắm AWM (Khi bấm Bắn)
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'normal', label: 'Không tự ngắm' },
+                      { id: 'hold_to_scope', label: 'Giữ ngắm FF' },
+                      { id: 'auto_scope', label: 'Tự mở 8x' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          sniperFireMode: opt.id,
+                          sniperAutoScope: opt.id !== 'normal',
+                        })
+                      }
+                      className={`rounded-md py-1.5 text-[10px] font-bold transition-colors ${
+                        sniperFireMode === opt.id
+                          ? 'bg-sky-500 text-zinc-950'
+                          : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      sniperAutoAim: !(settings.sniperAutoAim !== false),
+                    })
+                  }
+                  className={`rounded-lg px-2.5 py-2 font-semibold ${
+                    settings.sniperAutoAim !== false
+                      ? 'bg-amber-500 text-zinc-950'
+                      : 'bg-zinc-800 text-zinc-300'
+                  }`}
+                >
+                  Tự ngắm AWM: {settings.sniperAutoAim !== false ? 'Bật' : 'Tắt'}
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -1264,17 +1401,6 @@ export function BattleHUD({
                 <button
                   type="button"
                   onClick={() =>
-                    onUpdateSettings({ ...settings, autoPickup: !settings.autoPickup })
-                  }
-                  className={`rounded-lg px-2.5 py-2 font-semibold ${
-                    settings.autoPickup ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300'
-                  }`}
-                >
-                  Tự nhặt đồ: {settings.autoPickup ? 'Bật' : 'Tắt'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
                     onUpdateSettings({ ...settings, touchControls: !settings.touchControls })
                   }
                   className={`rounded-lg px-2.5 py-2 font-semibold ${
@@ -1288,7 +1414,14 @@ export function BattleHUD({
               </div>
             </div>
 
-            <div className="mt-6 flex flex-col gap-2.5">
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => setFullSettingsOpen(true)}
+                className="w-full rounded-xl border border-amber-400/50 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
+              >
+                Mở toàn bộ Cài đặt Free Fire (8 mục)
+              </button>
               <button
                 type="button"
                 onClick={onTogglePause}
@@ -1313,6 +1446,17 @@ export function BattleHUD({
             </div>
           </div>
         </div>
+      )}
+
+      {paused && fullSettingsOpen && (
+        <SettingsModal
+          open={fullSettingsOpen}
+          initialTab="sensitivity"
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          onApplyPreset={applyQuickGraphics}
+          onClose={() => setFullSettingsOpen(false)}
+        />
       )}
 
       {/* Match End Summary */}

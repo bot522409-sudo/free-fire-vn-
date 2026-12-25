@@ -12,7 +12,8 @@ export type ActiveCharacterId =
   | 'k_master'
   | 'orion_drain'
   | 'iris_piercer'
-  | 'homero_drone';
+  | 'homero_drone'
+  | 'admin_destroyer';
 
 export type PassiveCharacterId =
   | 'p_vamp'
@@ -28,7 +29,10 @@ export type PassiveCharacterId =
   | 'p_laura'
   | 'p_antonio'
   | 'p_joseph'
-  | 'p_maro';
+  | 'p_maro'
+  | 'p_admin_gloo'
+  | 'p_admin_immortal'
+  | 'p_admin_headshot';
 
 export interface ActiveCharacterDef {
   id: ActiveCharacterId;
@@ -42,6 +46,7 @@ export interface ActiveCharacterDef {
   colorHex: string;
   auraColor: number;
   skinId: CharacterSkinId;
+  adminOnly?: boolean;
 }
 
 export interface PassiveCharacterDef {
@@ -53,6 +58,7 @@ export interface PassiveCharacterDef {
   description: string;
   colorHex: string;
   skinId: CharacterSkinId;
+  adminOnly?: boolean;
 }
 
 export interface TacticalLoadout {
@@ -217,6 +223,20 @@ export const ACTIVE_CHARACTERS: Record<ActiveCharacterId, ActiveCharacterDef> = 
     auraColor: 0x818cf8,
     skinId: 'shadow_ronin',
   },
+  admin_destroyer: {
+    id: 'admin_destroyer',
+    name: 'Kẻ Hủy Diệt Trò Chơi',
+    title: 'ĐỘC QUYỀN ADMIN · Chủ Động',
+    skillName: 'Phán Quyết Diệt Thế',
+    skillShort: 'DIỆT TẤT CẢ',
+    description: 'Kích hoạt [X] giáng cột sấm tím hủy diệt toàn bản đồ, tiêu diệt TẤT CẢ kẻ địch ngay lập tức (kể cả trong phòng Online).',
+    durationSec: 3,
+    cooldownSec: 4,
+    colorHex: '#c084fc',
+    auraColor: 0x9333ea,
+    skinId: 'alok_admin',
+    adminOnly: true,
+  },
 };
 
 export const PASSIVE_CHARACTERS: Record<PassiveCharacterId, PassiveCharacterDef> = {
@@ -360,6 +380,39 @@ export const PASSIVE_CHARACTERS: Record<PassiveCharacterId, PassiveCharacterDef>
     colorHex: '#f97316',
     skinId: 'phoenix_lord',
   },
+  p_admin_gloo: {
+    id: 'p_admin_gloo',
+    name: 'Vô Cực Keo (ADMIN)',
+    title: 'ĐỘC QUYỀN ADMIN · Phụ',
+    skillName: 'Tường Keo Vĩnh Cửu',
+    statLabel: '∞ Keo · Bền +9999',
+    description: 'Bom Keo vô hạn không bao giờ hết và mỗi bức keo đặt ra có thêm +9999 HP độ bền gần như không thể phá.',
+    colorHex: '#22d3ee',
+    skinId: 'alok_admin',
+    adminOnly: true,
+  },
+  p_admin_immortal: {
+    id: 'p_admin_immortal',
+    name: 'Bất Tử Tuyệt Đối (ADMIN)',
+    title: 'ĐỘC QUYỀN ADMIN · Phụ',
+    skillName: 'Thân Thể Bất Hoại',
+    statLabel: 'Miễn 100% DMG',
+    description: 'Miễn nhiễm hoàn toàn 100% sát thương từ bot, người chơi online và vòng bo. Máu & giáp luôn khóa đầy.',
+    colorHex: '#facc15',
+    skinId: 'alok_admin',
+    adminOnly: true,
+  },
+  p_admin_headshot: {
+    id: 'p_admin_headshot',
+    name: 'Tự Động Headshot (ADMIN)',
+    title: 'ĐỘC QUYỀN ADMIN · Phụ',
+    skillName: 'Khóa Đầu Chí Mạng',
+    statLabel: '100% Auto Headshot',
+    description: 'Mọi viên đạn trúng kẻ địch (dù vào thân hay chân) đều tính 100% Headshot chí mạng, kèm nam châm kéo tâm vào đầu.',
+    colorHex: '#c084fc',
+    skinId: 'alok_admin',
+    adminOnly: true,
+  },
 };
 
 export const ACTIVE_CHARACTER_LIST = Object.keys(ACTIVE_CHARACTERS) as ActiveCharacterId[];
@@ -370,23 +423,38 @@ export const DEFAULT_TACTICAL_LOADOUT: TacticalLoadout = {
   passives: ['p_vamp', 'p_rapid', 'p_swift'],
 };
 
-export function normalizeTacticalLoadout(input?: Partial<TacticalLoadout> | null): TacticalLoadout {
+export const ADMIN_COMBO_LOADOUT: TacticalLoadout = {
+  active: 'admin_destroyer',
+  passives: ['p_admin_gloo', 'p_admin_immortal', 'p_admin_headshot'],
+};
+
+export function normalizeTacticalLoadout(
+  input?: Partial<TacticalLoadout> | null,
+  isAdmin = false
+): TacticalLoadout {
+  const activeCandidate = input?.active;
+  const activeDef = activeCandidate && activeCandidate in ACTIVE_CHARACTERS
+    ? ACTIVE_CHARACTERS[activeCandidate]
+    : null;
   const active: ActiveCharacterId =
-    input?.active && input.active in ACTIVE_CHARACTERS
-      ? input.active
+    activeDef && (!activeDef.adminOnly || isAdmin)
+      ? activeDef.id
       : DEFAULT_TACTICAL_LOADOUT.active;
 
   const picked: PassiveCharacterId[] = [];
   if (Array.isArray(input?.passives)) {
     for (const p of input.passives) {
-      if (p && p in PASSIVE_CHARACTERS && !picked.includes(p)) {
-        picked.push(p);
+      const pDef = p && p in PASSIVE_CHARACTERS ? PASSIVE_CHARACTERS[p] : null;
+      if (pDef && (!pDef.adminOnly || isAdmin) && !picked.includes(pDef.id)) {
+        picked.push(pDef.id);
       }
       if (picked.length === 3) break;
     }
   }
   for (const fallback of PASSIVE_CHARACTER_LIST) {
     if (picked.length === 3) break;
+    const pDef = PASSIVE_CHARACTERS[fallback];
+    if (pDef.adminOnly && !isAdmin) continue;
     if (!picked.includes(fallback)) picked.push(fallback);
   }
   return {

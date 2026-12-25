@@ -19,14 +19,16 @@ import {
   createWeaponFinishTexture,
   createWoodPlankTexture,
 } from './textures.ts';
-import type { CharacterSkinId, GameMode, GlooSkinId, TeamSide, WeaponId, WeaponSkinId } from './types.ts';
+import type { CharacterSkinId, EmoteStyleId, GameMode, GlooSkinId, TeamSide, WeaponId, WeaponSkinId } from './types.ts';
 
-// Massively expanded Battle Royale island (420m radius — 2.25x larger area!)
-export const ISLAND_PLAY_RADIUS = 420;
-export const CS_ARENA_HALF_W = 38;
-export const CS_ARENA_HALF_L = 50;
-export const LW_ARENA_HALF_W = 22;
-export const LW_ARENA_HALF_L = 28;
+// Massively expanded Battle Royale island (2000m radius = 4km across!)
+export const ISLAND_PLAY_RADIUS = 2000;
+// Massively expanded Clash Squad arena (380m x 500m!)
+export const CS_ARENA_HALF_W = 190;
+export const CS_ARENA_HALF_L = 250;
+// Massively expanded Lone Wolf arena (150m x 210m!)
+export const LW_ARENA_HALF_W = 75;
+export const LW_ARENA_HALF_L = 105;
 
 export interface WalkableSurface {
   minX: number;
@@ -58,39 +60,46 @@ export interface ZoneLandmark {
 }
 
 export const LANDMARKS: ZoneLandmark[] = [
-  { name: 'Tháp Đồng Hồ', x: 0, z: 0, radius: 38 },
-  { name: 'Xưởng Cơ Khí', x: -115, z: -72, radius: 34 },
-  { name: 'Trạm Ra-đa', x: 122, z: -92, radius: 32 },
-  { name: 'Đỉnh Quân Sự', x: 108, z: 108, radius: 34 },
-  { name: 'Làng Thông', x: -112, z: 106, radius: 32 },
-  { name: 'Cảng Biển', x: -206, z: 18, radius: 34 },
-  { name: 'Khu Dân Cư', x: 204, z: 14, radius: 34 },
-  { name: 'Thung Lũng Cũ', x: -14, z: 206, radius: 34 },
-  { name: 'Pháo Đài Bắc', x: 16, z: -208, radius: 34 },
-  { name: 'Căn Cứ Đảo', x: 176, z: 176, radius: 32 },
-  { name: 'Trạm Dầu Tây', x: -186, z: -158, radius: 32 },
-  { name: 'Biệt Thự Đông', x: 184, z: -172, radius: 32 },
-  // 8 new outer-island landmarks for the massive 420m map
-  { name: 'Sân Bay Cổ', x: -295, z: -95, radius: 42 },
-  { name: 'Rừng Nhiệt Đới', x: 292, z: 112, radius: 38 },
-  { name: 'Nhà Máy Điện', x: -286, z: 142, radius: 38 },
-  { name: 'Khu Đô Thị Mới', x: 288, z: -124, radius: 38 },
-  { name: 'Trạm Thiên Văn', x: -16, z: -318, radius: 38 },
-  { name: 'Thành Cổ Đá', x: 18, z: 316, radius: 38 },
-  { name: 'Cầu Cảng Nam', x: -178, z: 296, radius: 36 },
-  { name: 'Vịnh San Hô', x: 182, z: 294, radius: 36 },
+  // Inner hot-drop cluster (combat starts immediately!)
+  { name: 'Tháp Đồng Hồ', x: 0, z: 0, radius: 58 },
+  { name: 'Xưởng Cơ Khí', x: -165, z: -115, radius: 54 },
+  { name: 'Trạm Ra-đa', x: 175, z: -130, radius: 52 },
+  { name: 'Đỉnh Quân Sự', x: 160, z: 160, radius: 54 },
+  { name: 'Làng Thông', x: -165, z: 155, radius: 52 },
+  // Mid-ring towns & fortresses
+  { name: 'Cảng Biển', x: -380, z: 32, radius: 64 },
+  { name: 'Khu Dân Cư', x: 375, z: 24, radius: 64 },
+  { name: 'Thung Lũng Cũ', x: -24, z: 385, radius: 64 },
+  { name: 'Pháo Đài Bắc', x: 28, z: -385, radius: 64 },
+  { name: 'Căn Cứ Đảo', x: 345, z: 335, radius: 62 },
+  { name: 'Trạm Dầu Tây', x: -355, z: -315, radius: 62 },
+  { name: 'Biệt Thự Đông', x: 360, z: -325, radius: 62 },
+  // Outer colossal island districts (~650m–1020m)
+  { name: 'Sân Bay Cổ', x: -690, z: -220, radius: 78 },
+  { name: 'Rừng Nhiệt Đới', x: 685, z: 245, radius: 76 },
+  { name: 'Nhà Máy Điện', x: -665, z: 320, radius: 76 },
+  { name: 'Khu Đô Thị Mới', x: 675, z: -265, radius: 76 },
+  { name: 'Trạm Thiên Văn', x: -35, z: -740, radius: 78 },
+  { name: 'Thành Cổ Đá', x: 40, z: 735, radius: 78 },
+  { name: 'Cầu Cảng Nam', x: -460, z: 680, radius: 72 },
+  { name: 'Vịnh San Hô', x: 470, z: 675, radius: 72 },
+  { name: 'Làng Sương Mù', x: -920, z: 45, radius: 78 },
+  { name: 'Đồn Biên Phòng Đông', x: 925, z: -30, radius: 78 },
+  { name: 'Pháo Đài Băng Bắc', x: -360, z: -880, radius: 78 },
+  { name: 'Khu Công Nghiệp Nam', x: 375, z: 910, radius: 78 },
 ];
 
 export function getLocationName(x: number, z: number, mode: GameMode = 'br'): string {
   if (mode === 'lw') {
-    if (z > 10) return 'Sân Đấu Xanh (1v1)';
-    if (z < -10) return 'Sân Đấu Đỏ (1v1)';
+    if (z > 12) return 'Sân Đấu Xanh (1v1)';
+    if (z < -12) return 'Sân Đấu Đỏ (1v1)';
     return 'Lồng Thép Lang Chiến';
   }
   if (mode === 'cs') {
-    if (z > 24) return 'Căn Cứ Đội Xanh';
-    if (z < -24) return 'Căn Cứ Đội Đỏ';
-    if (Math.abs(x) < 12) return 'Chòi Trung Tâm';
+    if (z > 82) return 'Căn Cứ Đội Xanh';
+    if (z < -82) return 'Căn Cứ Đội Đỏ';
+    if (Math.abs(x) < 28 && Math.abs(z) < 28) return 'Tháp Trung Tâm';
+    if (Math.abs(z) < 35) return x < 0 ? 'Khu Nhà Tây' : 'Khu Nhà Đông';
     return x < 0 ? 'Hẻm Container A' : 'Hẻm Container B';
   }
   for (const lm of LANDMARKS) {
@@ -101,7 +110,7 @@ export function getLocationName(x: number, z: number, mode: GameMode = 'br'): st
     }
   }
   const dist = Math.hypot(x, z);
-  if (dist > 362) return 'Bờ Biển Đảo';
+  if (dist > 1700) return 'Bờ Biển Đảo';
   return 'Đồi Chiến Thuật';
 }
 
@@ -110,33 +119,33 @@ export function groundHeightAt(x: number, z: number, mode: GameMode = 'br'): num
 
   const dist = Math.hypot(x, z);
   let h =
-    Math.sin(x * 0.015) * Math.cos(z * 0.015) * 4.2 +
-    Math.sin(x * 0.041 + 1.1) * Math.sin(z * 0.039 - 0.5) * 1.45 +
-    Math.cos((x + z) * 0.01) * 2.4 +
-    Math.sin(x * 0.095) * Math.cos(z * 0.088) * 0.32;
+    Math.sin(x * 0.008) * Math.cos(z * 0.008) * 5.2 +
+    Math.sin(x * 0.026 + 1.1) * Math.sin(z * 0.024 - 0.5) * 1.9 +
+    Math.cos((x + z) * 0.0055) * 2.8 +
+    Math.sin(x * 0.065) * Math.cos(z * 0.058) * 0.35;
 
-  h += Math.max(0, 1 - dist / 355) * 5.2;
+  h += Math.max(0, 1 - dist / 1720) * 6.0;
 
   for (const lm of LANDMARKS) {
     const d = Math.hypot(x - lm.x, z - lm.z);
-    if (d < 30) {
-      const blend = THREE.MathUtils.smoothstep(d, 16, 30);
+    if (d < 46) {
+      const blend = THREE.MathUtils.smoothstep(d, 26, 46);
       const targetH =
         lm.name === 'Tháp Đồng Hồ'
-          ? 5.2
+          ? 6.0
           : lm.name === 'Đỉnh Quân Sự' || lm.name === 'Trạm Thiên Văn'
-            ? 7.0
+            ? 8.2
             : lm.name === 'Cầu Cảng Nam' || lm.name === 'Vịnh San Hô'
-              ? 2.4
-              : 3.1;
+              ? 2.8
+              : 3.6;
       h = THREE.MathUtils.lerp(targetH, h, blend);
     }
   }
 
-  if (dist > 362) {
-    const coastT = THREE.MathUtils.clamp((dist - 362) / 76, 0, 1);
+  if (dist > 1740) {
+    const coastT = THREE.MathUtils.clamp((dist - 1740) / 260, 0, 1);
     const smoothCoast = coastT * coastT * (3 - 2 * coastT);
-    h = THREE.MathUtils.lerp(h, -4.6, smoothCoast);
+    h = THREE.MathUtils.lerp(h, -5.2, smoothCoast);
   }
 
   return h;
@@ -629,13 +638,21 @@ export function createWeaponModel(
     }
 
     if (isHero) {
-      // Glowing reflex optic glass & barrel shroud aura ring
-      const opticLens = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, 0.01), energyStripMat);
+      // Glowing reflex optic glass, top energy rail & dual barrel shroud crown ring
+      const opticLens = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.025, 0.012), energyStripMat);
       opticLens.position.set(0, 0.132, 0.02);
       group.add(opticLens);
 
+      const topRailLen = weaponId === 'awm' ? 0.56 : 0.34;
+      const topRailGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(0.012, 0.008, topRailLen),
+        energyStripMat
+      );
+      topRailGlow.position.set(0, 0.104, weaponId === 'awm' ? 0.24 : 0.12);
+      group.add(topRailGlow);
+
       const shroudRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.027, 0.0055, 6, 14),
+        new THREE.TorusGeometry(0.031, 0.0065, 6, 16),
         energyStripMat
       );
       shroudRing.position.set(0, 0.052, weaponId === 'awm' ? 0.62 : 0.38);
@@ -643,21 +660,221 @@ export function createWeaponModel(
     }
 
     if (skin.rarity === 'Thần Thoại' || skin.rarity === 'Huyền Thoại' || skin.rarity === 'Hiếm') {
-      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.15, 4), energyStripMat);
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.18, 4), energyStripMat);
       fin.rotation.x = -Math.PI * 0.62;
-      fin.position.set(0, 0.118, -0.15);
+      fin.position.set(0, 0.122, -0.15);
       group.add(fin);
 
       if (skin.rarity === 'Thần Thoại' && isHero) {
-        for (const sx of [-0.055, 0.055]) {
-          const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.048, 0.18), energyStripMat);
-          wingBlade.position.set(sx, 0.095, -0.06);
-          wingBlade.rotation.z = sx < 0 ? 0.42 : -0.42;
+        for (const sx of [-0.058, 0.058]) {
+          const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.056, 0.22), energyStripMat);
+          wingBlade.position.set(sx, 0.098, -0.06);
+          wingBlade.rotation.z = sx < 0 ? 0.45 : -0.45;
           wingBlade.rotation.x = -0.18;
           group.add(wingBlade);
         }
       }
     }
+
+    // Radiant animated triple-layer mythic aura for Admin Sovereign
+    if (skinId === 'admin_sovereign') {
+      const auraGrp = new THREE.Group();
+      const violetCoreMat = new THREE.MeshBasicMaterial({
+        color: 0xa855f7,
+        transparent: true,
+        opacity: 0.84,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const cyanBoltMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const goldHaloMat = new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.86,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const darkRimMat = new THREE.MeshBasicMaterial({
+        color: 0x6b21a8,
+        transparent: true,
+        opacity: 0.52,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+
+      const bodyLen = weaponId === 'awm' ? 0.98 : 0.72;
+      const centerZ = weaponId === 'awm' ? 0.24 : 0.14;
+      // Sleek luminous abyssal energy tube wrapping barrel & receiver
+      const glowTube = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.072, 0.088, bodyLen, 14, 1, true),
+        darkRimMat
+      );
+      glowTube.rotation.x = Math.PI / 2;
+      glowTube.position.set(0, 0.052, centerZ);
+      auraGrp.add(glowTube);
+
+      // Glowing sovereign barrel core strip running full length
+      const coreStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.016, 0.014, bodyLen * 0.96),
+        goldHaloMat
+      );
+      coreStrip.position.set(0, 0.098, centerZ);
+      auraGrp.add(coreStrip);
+
+      // 4 spinning tilted sovereign halo rings (violet / cyan / gold / muzzle crown)
+      const rings: THREE.Mesh[] = [];
+      const ringZPositions = weaponId === 'awm' ? [0.06, 0.34, 0.62, 0.88] : [-0.04, 0.18, 0.38, 0.58];
+      ringZPositions.forEach((rz, idx) => {
+        const ringMat = idx === 1 ? cyanBoltMat : idx === 2 ? goldHaloMat : violetCoreMat;
+        const radius = idx === 3 ? 0.058 : 0.078 + (idx % 2) * 0.014;
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(radius, 0.0085, 8, 26),
+          ringMat
+        );
+        ring.position.set(0, 0.055, rz);
+        ring.rotation.x = idx % 2 === 0 ? 0.42 : -0.42;
+        auraGrp.add(ring);
+        rings.push(ring);
+      });
+
+      // 8 orbiting lightning crystal shards
+      const shards: THREE.Mesh[] = [];
+      for (let i = 0; i < 8; i++) {
+        const shardMat = i % 3 === 0 ? cyanBoltMat : i % 3 === 1 ? goldHaloMat : violetCoreMat;
+        const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 0), shardMat);
+        shard.scale.set(0.55, 1.65, 0.55);
+        auraGrp.add(shard);
+        shards.push(shard);
+      }
+
+      // Dual layered swept sovereign energy wings framing receiver
+      for (const sx of [-0.086, 0.086]) {
+        const outerWing = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.34, 4), violetCoreMat);
+        outerWing.position.set(sx, 0.095, -0.04);
+        outerWing.rotation.z = sx < 0 ? 1.08 : -1.08;
+        outerWing.rotation.x = -0.35;
+        auraGrp.add(outerWing);
+
+        const innerWing = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.24, 4), cyanBoltMat);
+        innerWing.position.set(sx * 0.85, 0.112, 0.04);
+        innerWing.rotation.z = sx < 0 ? 0.9 : -0.9;
+        innerWing.rotation.x = -0.25;
+        auraGrp.add(innerWing);
+      }
+
+      group.add(auraGrp);
+      group.userData.weaponAura = {
+        group: auraGrp,
+        rings,
+        shards,
+        glowTube,
+        baseLen: bodyLen,
+        centerZ,
+        speed: 3.35,
+      };
+    }
+  }
+
+  // Add sleek animated radiant energy aura to ALL OTHER hero weapons too!
+  if (isHero && skinId !== 'admin_sovereign') {
+    const auraColorHex = isDefault
+      ? 0x38bdf8
+      : skin.tracerColor || skin.emissiveColor || skin.accentColor || 0xf59e0b;
+    const secondaryHex = isDefault ? 0x67e8f9 : skin.accentColor || auraColorHex;
+    const rarityBoost = isDefault
+      ? 0.56
+      : skin.rarity === 'Thần Thoại'
+      ? 0.88
+      : skin.rarity === 'Huyền Thoại'
+      ? 0.78
+      : skin.rarity === 'Sử Thi'
+      ? 0.68
+      : 0.6;
+
+    const auraGrp = new THREE.Group();
+    const primaryMat = new THREE.MeshBasicMaterial({
+      color: auraColorHex,
+      transparent: true,
+      opacity: rarityBoost,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const secondaryMat = new THREE.MeshBasicMaterial({
+      color: secondaryHex,
+      transparent: true,
+      opacity: rarityBoost * 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const shellMat = new THREE.MeshBasicMaterial({
+      color: auraColorHex,
+      transparent: true,
+      opacity: rarityBoost * 0.34,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const bodyLen = weaponId === 'awm' ? 0.9 : weaponId === 'm1887' ? 0.58 : 0.66;
+    const centerZ = weaponId === 'awm' ? 0.24 : 0.14;
+    const glowTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.056, 0.068, bodyLen, 12, 1, true),
+      shellMat
+    );
+    glowTube.rotation.x = Math.PI / 2;
+    glowTube.position.set(0, 0.052, centerZ);
+    auraGrp.add(glowTube);
+
+    // Subtle luminous core rail strip gleaming along the top
+    const coreStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, 0.01, bodyLen * 0.78),
+      secondaryMat
+    );
+    coreStrip.position.set(0, 0.098, centerZ);
+    auraGrp.add(coreStrip);
+
+    const rings: THREE.Mesh[] = [];
+    const ringZ = weaponId === 'awm' ? [0.12, 0.46, 0.78] : [0.04, 0.28, 0.5];
+    ringZ.forEach((rz, idx) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.06 + idx * 0.009, 0.0072, 6, 22),
+        idx % 2 === 0 ? primaryMat : secondaryMat
+      );
+      ring.position.set(0, 0.052, rz);
+      ring.rotation.x = idx % 2 === 0 ? 0.32 : -0.32;
+      auraGrp.add(ring);
+      rings.push(ring);
+    });
+
+    const shardCount = isDefault ? 4 : skin.rarity === 'Thần Thoại' ? 6 : 5;
+    const shards: THREE.Mesh[] = [];
+    for (let i = 0; i < shardCount; i++) {
+      const shard = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.018, 0),
+        i % 2 === 0 ? primaryMat : secondaryMat
+      );
+      shard.scale.set(0.6, 1.48, 0.6);
+      auraGrp.add(shard);
+      shards.push(shard);
+    }
+
+    group.add(auraGrp);
+    group.userData.weaponAura = {
+      group: auraGrp,
+      rings,
+      shards,
+      glowTube,
+      baseLen: bodyLen,
+      centerZ,
+      speed: isDefault ? 2.1 : 2.75,
+    };
   }
 
   // Only hero player weapon casts shadow onto ground — cuts draw cost across 32 bots
@@ -708,6 +925,8 @@ export interface SoldierRig {
     recoil: number;
     timeSec: number;
     lobbyPose?: boolean;
+    emote?: EmoteStyleId | null;
+    emoteTime?: number;
   }) => void;
   dispose: () => void;
 }
@@ -775,6 +994,108 @@ function makeHairLockGeo(width: number, length: number, thickness: number, bend:
   return geo;
 }
 
+// Cached razor-sharp procedural textures for DJ Alok Awakened (zero extra clearcoat cost!)
+let cachedAlokCoatTex: THREE.CanvasTexture | null = null;
+function getAlokCoatTex(): THREE.CanvasTexture {
+  if (cachedAlokCoatTex) return cachedAlokCoatTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#20242f';
+  ctx.fillRect(0, 0, 128, 128);
+  // Fine diagonal twill gabardine weave + subtle tailoring sheen
+  ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+  ctx.lineWidth = 1;
+  for (let i = -128; i < 256; i += 4) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 128, 128);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, 126, 126);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  cachedAlokCoatTex = tex;
+  return tex;
+}
+
+let cachedAlokLensTex: THREE.CanvasTexture | null = null;
+function getAlokAmberLensTex(): THREE.CanvasTexture {
+  if (cachedAlokLensTex) return cachedAlokLensTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 64);
+  grad.addColorStop(0, '#1f160c');
+  grad.addColorStop(0.32, '#b45309');
+  grad.addColorStop(0.65, '#f59e0b');
+  grad.addColorStop(1, '#fde047');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  // Crisp diagonal specular highlight across glass
+  ctx.fillStyle = 'rgba(255,255,255,0.34)';
+  ctx.beginPath();
+  ctx.moveTo(10, 6);
+  ctx.lineTo(28, 6);
+  ctx.lineTo(14, 58);
+  ctx.lineTo(4, 58);
+  ctx.closePath();
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedAlokLensTex = tex;
+  return tex;
+}
+
+let cachedAlokSkullTex: THREE.CanvasTexture | null = null;
+function getAlokSkullPatchTex(): THREE.CanvasTexture {
+  if (cachedAlokSkullTex) return cachedAlokSkullTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 64, 64);
+  // Crisp silver-white tribal skull silhouette
+  ctx.fillStyle = 'rgba(218, 226, 238, 0.92)';
+  ctx.beginPath();
+  ctx.arc(32, 27, 17, Math.PI, 0, false);
+  ctx.lineTo(49, 34);
+  ctx.quadraticCurveTo(44, 42, 41, 45);
+  ctx.lineTo(41, 53);
+  ctx.lineTo(23, 53);
+  ctx.lineTo(23, 45);
+  ctx.quadraticCurveTo(20, 42, 15, 34);
+  ctx.closePath();
+  ctx.fill();
+  // Eyes & nasal cavity
+  ctx.fillStyle = '#181c24';
+  ctx.beginPath();
+  ctx.ellipse(25, 29, 5, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(39, 29, 5, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(32, 36);
+  ctx.lineTo(28, 43);
+  ctx.lineTo(36, 43);
+  ctx.closePath();
+  ctx.fill();
+  // Teeth lines
+  ctx.fillRect(27, 47, 2, 6);
+  ctx.fillRect(32, 47, 2, 6);
+  ctx.fillRect(37, 47, 2, 6);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedAlokSkullTex = tex;
+  return tex;
+}
+
 export function createSoldierModel(options: {
   isPlayer: boolean;
   skinId?: CharacterSkinId;
@@ -795,59 +1116,35 @@ export function createSoldierModel(options: {
   const trimColor = options.trimTint ?? (options.isPlayer ? initialSkin.trimColor : 0xef4444);
 
   const weaveTex = getTacticalWeaveTex();
-  const bumpTex = getArmorBumpTex();
   const humanSkinTex = getHumanSkinTex();
   const humanFaceTex = getHumanFaceTex();
   const pinstripeTex = getPinstripeTex();
   const cargoTex = getCargoTex();
   const hairTex = getHairTex();
 
-  const clothMat = new THREE.MeshPhysicalMaterial({
+  const clothMat = new THREE.MeshStandardMaterial({
     map: weaveTex,
-    bumpMap: bumpTex,
-    bumpScale: 0.022,
     color: clothColor,
-    roughness: 0.62,
+    roughness: 0.64,
     metalness: 0.14,
-    sheen: 0.45,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(0xffffff),
   });
-  const vestMat = options.isPlayer
-    ? new THREE.MeshPhysicalMaterial({
-        map: weaveTex,
-        bumpMap: bumpTex,
-        bumpScale: 0.028,
-        color: armorColor,
-        roughness: 0.16,
-        metalness: 0.84,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.1,
-        reflectivity: 0.95,
-      })
-    : new THREE.MeshPhysicalMaterial({
-        map: weaveTex,
-        color: armorColor,
-        roughness: 0.24,
-        metalness: 0.72,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.18,
-      });
-  const trimMat = new THREE.MeshPhysicalMaterial({
+  const vestMat = new THREE.MeshStandardMaterial({
+    map: weaveTex,
+    color: armorColor,
+    roughness: options.isPlayer ? 0.22 : 0.34,
+    metalness: options.isPlayer ? 0.78 : 0.62,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
     color: trimColor,
     emissive: trimColor,
-    emissiveIntensity: 1.35,
-    roughness: 0.1,
-    metalness: 0.96,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    emissiveIntensity: 1.25,
+    roughness: 0.14,
+    metalness: 0.92,
   });
-  const darkMetalMat = new THREE.MeshPhysicalMaterial({
+  const darkMetalMat = new THREE.MeshStandardMaterial({
     color: 0x161922,
-    roughness: 0.22,
-    metalness: 0.9,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.16,
+    roughness: 0.28,
+    metalness: 0.85,
   });
   const skinMat = new THREE.MeshStandardMaterial({
     map: humanSkinTex,
@@ -861,23 +1158,19 @@ export function createSoldierModel(options: {
     roughness: 0.44,
     metalness: 0.02,
   });
-  const visorMat = new THREE.MeshPhysicalMaterial({
+  const visorMat = new THREE.MeshStandardMaterial({
     color: visorColor,
     emissive: visorColor,
-    emissiveIntensity: 1.55,
-    roughness: 0.05,
-    metalness: 0.96,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    emissiveIntensity: 1.4,
+    roughness: 0.1,
+    metalness: 0.92,
   });
-  const wingMat = new THREE.MeshPhysicalMaterial({
+  const wingMat = new THREE.MeshStandardMaterial({
     color: trimColor,
     emissive: visorColor,
-    emissiveIntensity: 1.35,
-    roughness: 0.12,
+    emissiveIntensity: 1.2,
+    roughness: 0.18,
     metalness: 0.72,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.08,
     transparent: true,
     opacity: 0.92,
     side: THREE.DoubleSide,
@@ -924,12 +1217,10 @@ export function createSoldierModel(options: {
     roughness: 0.72,
     metalness: 0.04,
   });
-  const sunglassesLensMat = new THREE.MeshPhysicalMaterial({
+  const sunglassesLensMat = new THREE.MeshStandardMaterial({
     color: 0x0b0e14,
-    roughness: 0.06,
-    metalness: 0.65,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    roughness: 0.1,
+    metalness: 0.72,
     transparent: true,
     opacity: 0.92,
   });
@@ -943,6 +1234,84 @@ export function createSoldierModel(options: {
     roughness: 0.9,
     metalness: 0.0,
   });
+
+  // Dedicated high-craft PBR materials for DJ Alok Awakened (razor-sharp textures, fast MeshStandardMaterial!)
+  const alokCoatMat = new THREE.MeshStandardMaterial({
+    map: getAlokCoatTex(),
+    color: 0xffffff,
+    roughness: 0.56,
+    metalness: 0.22,
+    side: THREE.DoubleSide,
+  });
+  const alokQuiltMat = new THREE.MeshStandardMaterial({
+    map: weaveTex,
+    color: 0x161a24,
+    roughness: 0.3,
+    metalness: 0.38,
+    side: THREE.DoubleSide,
+  });
+  const alokTeeMat = new THREE.MeshStandardMaterial({
+    color: 0x0e1016,
+    roughness: 0.72,
+    metalness: 0.12,
+  });
+  const alokGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xf6c954,
+    emissive: 0xa46c08,
+    emissiveIntensity: 0.38,
+    roughness: 0.14,
+    metalness: 0.98,
+    side: THREE.DoubleSide,
+  });
+  const alokAmberGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfcd34d,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 2.15,
+    roughness: 0.14,
+    metalness: 0.32,
+    side: THREE.DoubleSide,
+  });
+  const alokHairMat = new THREE.MeshStandardMaterial({
+    map: hairTex,
+    color: 0x3b2416,
+    roughness: 0.68,
+    metalness: 0.08,
+  });
+  const alokBeardMat = new THREE.MeshStandardMaterial({
+    color: 0x1b120d,
+    roughness: 0.82,
+    metalness: 0.04,
+  });
+  const alokAmberLensMat = new THREE.MeshStandardMaterial({
+    map: getAlokAmberLensTex(),
+    color: 0xffffff,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.45,
+    roughness: 0.05,
+    metalness: 0.86,
+  });
+  const alokDarkFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x111215,
+    roughness: 0.2,
+    metalness: 0.9,
+  });
+  const alokPantMat = new THREE.MeshStandardMaterial({
+    color: 0x171a21,
+    roughness: 0.78,
+    metalness: 0.08,
+  });
+  const alokBootMat = new THREE.MeshStandardMaterial({
+    color: 0x121317,
+    roughness: 0.56,
+    metalness: 0.22,
+  });
+  const alokSilverSkullMat = new THREE.MeshStandardMaterial({
+    color: 0x9ca3af,
+    roughness: 0.55,
+    metalness: 0.32,
+  });
+  const castHero = options.isPlayer;
+  const buildAlok = options.isPlayer || initialSkin.helmetStyle === 'alok_dj';
 
   // ---- PELVIS / HIPS (sleek athletic ratio) ----
   const pelvis = new THREE.Mesh(
@@ -959,7 +1328,7 @@ export function createSoldierModel(options: {
   );
   pelvis.scale.set(1.06, 1, 0.74);
   pelvis.position.y = 0.89;
-  pelvis.castShadow = true;
+  pelvis.castShadow = castHero;
   bodyGroup.add(pelvis);
 
   // Streetwear cargo shorts waistband
@@ -967,7 +1336,7 @@ export function createSoldierModel(options: {
   const swBand = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.178, 0.19, 14), cargoShortsMat);
   swBand.scale.set(1.06, 1, 0.76);
   swBand.position.y = 0.91;
-  swBand.castShadow = true;
+  swBand.castShadow = castHero;
   shortsWaist.add(swBand);
   const swHem = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.042, 14), cargoShortsMat);
   swHem.scale.set(1.07, 1, 0.78);
@@ -994,9 +1363,55 @@ export function createSoldierModel(options: {
   armorBeltGroup.add(beltBuckle);
   bodyGroup.add(armorBeltGroup);
 
+  // DJ Alok Awakened waist (charcoal slim pants + heavy ornate gold-buckle belt + dangling eyelet strap)
+  const alokWaistGroup = new THREE.Group();
+  if (buildAlok) {
+    const awBand = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.175, 0.18, 14), alokPantMat);
+    awBand.scale.set(1.05, 1, 0.75);
+    awBand.position.y = 0.91;
+    awBand.castShadow = castHero;
+    alokWaistGroup.add(awBand);
+
+    const awBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.178, 0.178, 0.048, 14), alokBootMat);
+    awBelt.scale.set(1.06, 1, 0.77);
+    awBelt.position.y = 0.97;
+    alokWaistGroup.add(awBelt);
+
+    // Large antique-gold rectangular belt buckle frame + prong
+    const awBuckle = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0085, 6, 4), alokGoldMat);
+    awBuckle.position.set(0, 0.97, 0.14);
+    awBuckle.rotation.z = Math.PI / 4;
+    awBuckle.scale.set(1.25, 0.95, 0.85);
+    alokWaistGroup.add(awBuckle);
+
+    const awProng = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.008, 0.014), alokGoldMat);
+    awProng.position.set(-0.008, 0.97, 0.145);
+    alokWaistGroup.add(awProng);
+
+    // Signature angled dangling belt end with 4 gold eyelet dots
+    const beltTail = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.16, 0.01), alokBootMat);
+    beltTail.position.set(0.048, 0.905, 0.138);
+    beltTail.rotation.z = -0.34;
+    alokWaistGroup.add(beltTail);
+    for (let e = 0; e < 4; e++) {
+      const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.013, 6), alokGoldMat);
+      eye.rotation.x = Math.PI / 2;
+      eye.position.set(0.034 + e * 0.011, 0.935 - e * 0.032, 0.14);
+      alokWaistGroup.add(eye);
+    }
+    // Pocket gold rivet buttons on hips
+    for (const s of [-1, 1]) {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), alokGoldMat);
+      rivet.position.set(s * 0.125, 0.945, 0.118);
+      alokWaistGroup.add(rivet);
+    }
+  }
+  bodyGroup.add(alokWaistGroup);
+
   // ---- ARTICULATED ANATOMICAL LEGS ----
   const armorLegParts: THREE.Object3D[] = [];
   const streetLegParts: THREE.Object3D[] = [];
+  const alokLegParts: THREE.Object3D[] = [];
 
   const makeLeg = (xOffset: number, side: -1 | 1) => {
     const leg = new THREE.Group();
@@ -1014,7 +1429,7 @@ export function createSoldierModel(options: {
       14
     );
     const thighArmor = new THREE.Mesh(thighGeo, clothMat);
-    thighArmor.castShadow = true;
+    thighArmor.castShadow = castHero;
     leg.add(thighArmor);
     armorLegParts.push(thighArmor);
 
@@ -1038,7 +1453,7 @@ export function createSoldierModel(options: {
       ),
       cargoShortsMat
     );
-    shortTube.castShadow = true;
+    shortTube.castShadow = castHero;
     shortLegGroup.add(shortTube);
     // Hem cuff ring
     const shortCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.094, 0.036, 14), cargoShortsMat);
@@ -1078,7 +1493,7 @@ export function createSoldierModel(options: {
       ),
       skinMat
     );
-    bareCalf.castShadow = true;
+    bareCalf.castShadow = castHero;
     kneeGroup.add(bareCalf);
     streetLegParts.push(bareCalf);
 
@@ -1103,7 +1518,7 @@ export function createSoldierModel(options: {
       ),
       clothMat
     );
-    shin.castShadow = true;
+    shin.castShadow = castHero;
     armorShinGroup.add(shin);
     const shinGuard = new THREE.Mesh(
       new THREE.CylinderGeometry(0.072, 0.06, 0.22, 10, 1, false, -1.05, 2.1),
@@ -1113,11 +1528,11 @@ export function createSoldierModel(options: {
     armorShinGroup.add(shinGuard);
     const bootUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.072, 0.13, 12), darkMetalMat);
     bootUpper.position.set(0, -0.36, 0.012);
-    bootUpper.castShadow = true;
+    bootUpper.castShadow = castHero;
     armorShinGroup.add(bootUpper);
     const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.062, 0.26), darkMetalMat);
     bootSole.position.set(0, -0.425, 0.055);
-    bootSole.castShadow = true;
+    bootSole.castShadow = castHero;
     armorShinGroup.add(bootSole);
     const bootToe = new THREE.Mesh(new THREE.SphereGeometry(0.066, 10, 8), darkMetalMat);
     bootToe.scale.set(0.95, 0.72, 1.18);
@@ -1136,7 +1551,7 @@ export function createSoldierModel(options: {
     const sole = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.098, 0.032, 16), pandaBlackMat);
     sole.scale.set(1.06, 1, 1.48);
     sole.position.set(0, -0.022, 0.02);
-    sole.castShadow = true;
+    sole.castShadow = castHero;
     pandaSlipper.add(sole);
     // White plush outer midsole trim
     const midTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.099, 0.024, 16), pandaWhiteMat);
@@ -1147,7 +1562,7 @@ export function createSoldierModel(options: {
     const plushBody = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), pandaWhiteMat);
     plushBody.scale.set(1.02, 0.72, 1.28);
     plushBody.position.set(0, 0.052, 0.045);
-    plushBody.castShadow = true;
+    plushBody.castShadow = castHero;
     pandaSlipper.add(plushBody);
     // Black plush ankle collar wrap
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.024, 8, 14), pandaBlackMat);
@@ -1197,6 +1612,92 @@ export function createSoldierModel(options: {
     kneeGroup.add(pandaSlipper);
     streetLegParts.push(pandaSlipper);
 
+    // ---- DJ ALOK AWAKENED SLIM CHARCOAL PANTS + TALL LACE-UP COMBAT BOOTS WITH GOLD TOE PLATES ----
+    if (buildAlok) {
+      const alokThigh = new THREE.Group();
+      const aThighTube = new THREE.Mesh(
+        makeLatheLimb(
+          [
+            [0.072, -0.43],
+            [0.082, -0.32],
+            [0.095, -0.18],
+            [0.105, -0.05],
+            [0.1, 0.01],
+          ],
+          12
+        ),
+        alokPantMat
+      );
+      aThighTube.castShadow = castHero;
+      alokThigh.add(aThighTube);
+      // Subtle knee seam crease
+      const kneeCrease = new THREE.Mesh(new THREE.TorusGeometry(0.073, 0.006, 6, 12), alokBootMat);
+      kneeCrease.rotation.x = Math.PI / 2;
+      kneeCrease.position.set(0, -0.41, 0.004);
+      alokThigh.add(kneeCrease);
+      leg.add(alokThigh);
+      alokLegParts.push(alokThigh);
+
+      const alokShin = new THREE.Group();
+      const aCalfTube = new THREE.Mesh(
+        makeLatheLimb(
+          [
+            [0.052, -0.2],
+            [0.064, -0.14],
+            [0.07, -0.04],
+          ],
+          12
+        ),
+        alokPantMat
+      );
+      aCalfTube.castShadow = castHero;
+      alokShin.add(aCalfTube);
+
+      // Tall rugged matte-black lace-up combat boot shaft
+      const bootShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.072, 0.062, 0.25, 12),
+        alokBootMat
+      );
+      bootShaft.position.set(0, -0.27, 0.006);
+      bootShaft.castShadow = castHero;
+      alokShin.add(bootShaft);
+
+      // Stacked leather buckle straps wrapping combat boot shaft
+      for (const sy of [-0.185, -0.265, -0.33]) {
+        const strap = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.0085, 6, 14), alokQuiltMat);
+        strap.rotation.x = Math.PI / 2;
+        strap.position.set(0, sy, 0.006);
+        alokShin.add(strap);
+        const buck = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.018), alokGoldMat);
+        buck.position.set(side * 0.068, sy, 0.025);
+        alokShin.add(buck);
+      }
+      // Subtle crisscross lace strip down front of boot
+      const laceStrip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.22, 0.012), alokDarkFrameMat);
+      laceStrip.position.set(0, -0.275, 0.068);
+      alokShin.add(laceStrip);
+
+      // Chunky combat boot forefoot + thick lugged sole
+      const bootFoot = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 8), alokBootMat);
+      bootFoot.scale.set(0.98, 0.72, 1.52);
+      bootFoot.position.set(0, -0.398, 0.055);
+      bootFoot.castShadow = castHero;
+      alokShin.add(bootFoot);
+
+      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.044, 0.258), alokTeeMat);
+      bootSole.position.set(0, -0.432, 0.056);
+      bootSole.castShadow = castHero;
+      alokShin.add(bootSole);
+
+      // Signature metallic gold toe-cap plate on tip of boot!
+      const goldToePlate = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.022, 0.036), alokGoldMat);
+      goldToePlate.position.set(0, -0.416, 0.168);
+      alokShin.add(goldToePlate);
+
+      kneeGroup.add(alokShin);
+      alokLegParts.push(alokShin);
+    }
+
     return { leg, kneeGroup };
   };
 
@@ -1230,7 +1731,7 @@ export function createSoldierModel(options: {
     clothMat
   );
   torsoCore.scale.set(1.08, 1, 0.68);
-  torsoCore.castShadow = true;
+  torsoCore.castShadow = castHero;
   armorTorsoGroup.add(torsoCore);
 
   const chestPlate = new THREE.Mesh(
@@ -1246,7 +1747,7 @@ export function createSoldierModel(options: {
     vestMat
   );
   chestPlate.scale.set(1.1, 1, 0.74);
-  chestPlate.castShadow = true;
+  chestPlate.castShadow = castHero;
   armorTorsoGroup.add(chestPlate);
 
   for (const ry of [0.21, 0.39]) {
@@ -1294,7 +1795,7 @@ export function createSoldierModel(options: {
 
   const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.125), darkMetalMat);
   backpack.position.set(0, 0.32, -0.175);
-  backpack.castShadow = true;
+  backpack.castShadow = castHero;
   armorTorsoGroup.add(backpack);
   const packAccent = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.032), trimMat);
   packAccent.position.set(0, 0.38, -0.24);
@@ -1322,7 +1823,7 @@ export function createSoldierModel(options: {
     innerBlackTeeMat
   );
   innerTee.scale.set(1.06, 1, 0.68);
-  innerTee.castShadow = true;
+  innerTee.castShadow = castHero;
   streetTorsoGroup.add(innerTee);
 
   // Double layered gleaming silver necklaces draped on chest!
@@ -1346,7 +1847,7 @@ export function createSoldierModel(options: {
   );
   shirtBack.scale.set(1.12, 1, 0.78);
   shirtBack.position.set(0, 0.26, -0.006);
-  shirtBack.castShadow = true;
+  shirtBack.castShadow = castHero;
   streetTorsoGroup.add(shirtBack);
 
   // Left & right open front shirt panels leaving sleek V-neck gap to reveal black tee & silver chains
@@ -1369,7 +1870,7 @@ export function createSoldierModel(options: {
     const m = new THREE.Mesh(geo, pinstripeMat);
     m.position.set(side * 0.012, 0.26, 0.118);
     m.rotation.y = side * -0.18;
-    m.castShadow = true;
+    m.castShadow = castHero;
     panel.add(m);
     // Crisp turned-back lapel fold near collar
     const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.26, 0.018), pinstripeMat);
@@ -1403,7 +1904,7 @@ export function createSoldierModel(options: {
   strap.position.set(0.035, 0.32, 0.156);
   strap.rotation.z = -0.58;
   strap.rotation.x = 0.08;
-  strap.castShadow = true;
+  strap.castShadow = castHero;
   streetTorsoGroup.add(strap);
 
   const strapBack = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.52, 0.02), leatherMat);
@@ -1423,7 +1924,7 @@ export function createSoldierModel(options: {
 
   const chestPouch = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.132, 0.044), leatherMat);
   chestPouch.position.set(0.0, 0.205, 0.178);
-  chestPouch.castShadow = true;
+  chestPouch.castShadow = castHero;
   streetTorsoGroup.add(chestPouch);
 
   const pouchFlap = new THREE.Mesh(new THREE.BoxGeometry(0.116, 0.036, 0.048), pandaBlackMat);
@@ -1436,13 +1937,198 @@ export function createSoldierModel(options: {
 
   torsoGroup.add(streetTorsoGroup);
 
+  // 3) DJ ALOK AWAKENED (ADMIN) — EXACT BLACK-GOLD LONG TRENCH COAT MATCHING REFERENCE IMAGE
+  const alokTorsoGroup = new THREE.Group();
+  if (buildAlok) {
+    // Fitted matte-black tactical tee underneath (athletic V-taper)
+    const alokInnerTee = new THREE.Mesh(
+      makeLatheLimb(
+        [
+          [0.146, -0.02],
+          [0.156, 0.11],
+          [0.194, 0.29],
+          [0.216, 0.44],
+          [0.19, 0.515],
+          [0.084, 0.56],
+        ],
+        16
+      ),
+      alokTeeMat
+    );
+    alokInnerTee.scale.set(1.08, 1, 0.72);
+    alokInnerTee.castShadow = castHero;
+    alokTorsoGroup.add(alokInnerTee);
+
+    // Signature gold V/X chest harness trim over matte black tee
+    for (const side of [-1, 1]) {
+      const xStrap = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.34, 0.012), alokGoldMat);
+      xStrap.position.set(side * 0.058, 0.22, 0.16);
+      xStrap.rotation.z = side * -0.42;
+      alokTorsoGroup.add(xStrap);
+    }
+
+    // Upper obsidian trench coat torso back & sides (wraps cleanly around chest/back)
+    const coatUpperBack = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.228, 0.194, 0.54, 18, 2, true, Math.PI * 0.35, Math.PI * 1.3),
+      alokCoatMat
+    );
+    coatUpperBack.scale.set(1.14, 1, 0.8);
+    coatUpperBack.position.set(0, 0.275, -0.008);
+    coatUpperBack.castShadow = castHero;
+    alokTorsoGroup.add(coatUpperBack);
+
+    // Subtle back belt strap & gold crest trim
+    const backBelt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.2, 0.05, 16, 1, true, Math.PI * 0.58, Math.PI * 0.84),
+      alokQuiltMat
+    );
+    backBelt.scale.set(1.15, 1, 0.81);
+    backBelt.position.set(0, 0.11, -0.01);
+    alokTorsoGroup.add(backBelt);
+    const backEmblem = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.008, 6, 3), alokGoldMat);
+    backEmblem.position.set(0, 0.35, -0.184);
+    backEmblem.rotation.z = Math.PI;
+    alokTorsoGroup.add(backEmblem);
+
+    // High stiff stand-up mandarin collar with gold triangular collar tabs & pyramid studs!
+    const collarShell = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.132, 0.15, 0.135, 18, 1, true, Math.PI * 0.22, Math.PI * 1.56),
+      alokCoatMat
+    );
+    collarShell.position.set(0, 0.578, -0.01);
+    collarShell.rotation.x = -0.08;
+    alokTorsoGroup.add(collarShell);
+
+    const collarTopRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.132, 0.007, 6, 18, Math.PI * 1.54),
+      alokQuiltMat
+    );
+    collarTopRim.rotation.x = Math.PI / 2 - 0.08;
+    collarTopRim.rotation.z = Math.PI * 0.73;
+    collarTopRim.position.set(0, 0.642, -0.016);
+    alokTorsoGroup.add(collarTopRim);
+
+    // Signature gold triangular collar lapel tab & pyramid studs on front-right neck
+    const collarGoldTab = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.068, 3), alokGoldMat);
+    collarGoldTab.position.set(-0.042, 0.558, 0.115);
+    collarGoldTab.rotation.set(0.32, 0.28, -2.3);
+    alokTorsoGroup.add(collarGoldTab);
+    for (const sx of [-0.075, -0.052]) {
+      const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.012, 0), alokGoldMat);
+      stud.position.set(sx, 0.585, 0.105);
+      alokTorsoGroup.add(stud);
+    }
+
+    // Wrapped open front trench chest panels + diagonal bright gold right lapel stripe + pyramid studs!
+    const makeCoatFront = (side: -1 | 1) => {
+      const panel = new THREE.Group();
+      const startAng = side === 1 ? 0.34 : Math.PI * 2 - 1.18;
+      const shell = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.228, 0.194, 0.53, 12, 2, true, startAng, 0.84),
+        alokCoatMat
+      );
+      shell.scale.set(1.14, 1, 0.8);
+      shell.position.set(0, 0.275, -0.008);
+      shell.castShadow = castHero;
+      panel.add(shell);
+
+      // Right front panel has dramatic bright metallic gold stripe & triangle chest lapel!
+      if (side === -1) {
+        const goldStripe = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.48, 0.016), alokGoldMat);
+        goldStripe.position.set(-0.118, 0.285, 0.165);
+        goldStripe.rotation.set(-0.04, -0.35, 0.22);
+        panel.add(goldStripe);
+
+        const chestTri = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.095, 3), alokGoldMat);
+        chestTri.position.set(-0.142, 0.455, 0.148);
+        chestTri.rotation.set(0.2, -0.42, 2.55);
+        panel.add(chestTri);
+      } else {
+        const leftLapelEdge = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.42, 0.014), alokQuiltMat);
+        leftLapelEdge.position.set(0.112, 0.29, 0.162);
+        leftLapelEdge.rotation.set(-0.04, 0.32, -0.18);
+        panel.add(leftLapelEdge);
+      }
+
+      // Gold pyramid button studs along inner chest edge
+      for (const sy of [0.34, 0.23, 0.12]) {
+        const btn = new THREE.Mesh(new THREE.OctahedronGeometry(0.013, 0), alokGoldMat);
+        btn.position.set(side * 0.072, sy, 0.172);
+        panel.add(btn);
+      }
+      return panel;
+    };
+    alokTorsoGroup.add(makeCoatFront(-1));
+    alokTorsoGroup.add(makeCoatFront(1));
+
+    // Dramatic LONG SPLIT TRENCH COAT TAILS flaring past knees (left, right & sweeping back!)
+    const coatSkirt = new THREE.Group();
+    coatSkirt.position.set(0, 0.02, -0.01);
+    const makeCoatTail = (side: -1 | 1) => {
+      const tail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.205, 0.315, 0.68, 10, 1, true, side === 1 ? 0.42 : Math.PI * 2 - 1.52, 1.1),
+        alokCoatMat
+      );
+      tail.scale.set(1.14, 1, 0.86);
+      tail.position.set(side * 0.025, -0.32, -0.02);
+      tail.rotation.z = side * 0.06;
+      tail.castShadow = castHero;
+      coatSkirt.add(tail);
+
+      // Gold pyramid studs down lower front right coat flap (exact reference detail!)
+      if (side === -1) {
+        for (const sy of [-0.14, -0.32]) {
+          const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), alokGoldMat);
+          stud.position.set(-0.185, sy, 0.165);
+          coatSkirt.add(stud);
+        }
+        const trimEdge = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.66, 0.012), alokGoldMat);
+        trimEdge.position.set(-0.175, -0.31, 0.165);
+        trimEdge.rotation.z = -0.14;
+        coatSkirt.add(trimEdge);
+      }
+    };
+    makeCoatTail(-1);
+    makeCoatTail(1);
+
+    const coatBackTail = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.206, 0.325, 0.72, 12, 1, true, Math.PI * 0.56, Math.PI * 0.88),
+      alokCoatMat
+    );
+    coatBackTail.scale.set(1.15, 1, 0.88);
+    coatBackTail.position.set(0, -0.34, -0.032);
+    coatBackTail.rotation.x = 0.06;
+    coatBackTail.castShadow = castHero;
+    coatSkirt.add(coatBackTail);
+    alokTorsoGroup.add(coatSkirt);
+
+    // Quilted black leather shoulder pads with signature BRIGHT GOLD TRIM ARCS!
+    for (const side of [-1, 1]) {
+      const qPad = new THREE.Mesh(new THREE.SphereGeometry(0.112, 12, 8), alokQuiltMat);
+      qPad.scale.set(1.22, 0.68, 1.08);
+      qPad.position.set(side * 0.228, 0.495, 0.0);
+      qPad.rotation.z = side * -0.18;
+      qPad.castShadow = castHero;
+      alokTorsoGroup.add(qPad);
+
+      const goldShoulderArc = new THREE.Mesh(
+        new THREE.TorusGeometry(0.118, 0.013, 6, 16, Math.PI * 1.15),
+        alokGoldMat
+      );
+      goldShoulderArc.position.set(side * 0.242, 0.468, 0.0);
+      goldShoulderArc.rotation.set(Math.PI / 2, side * 0.28, side * 0.15);
+      alokTorsoGroup.add(goldShoulderArc);
+    }
+  }
+  torsoGroup.add(alokTorsoGroup);
+
   // ---- BACK ACCESSORIES (Free Fire armored/mythic skins!) ----
   const capeGroup = new THREE.Group();
   capeGroup.position.set(0, 0.52, -0.19);
   const capeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.84, 0.025), vestMat);
   capeMesh.position.set(0, -0.42, -0.05);
   capeMesh.rotation.x = 0.14;
-  capeMesh.castShadow = true;
+  capeMesh.castShadow = castHero;
   capeGroup.add(capeMesh);
   const capeHem = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.03), trimMat);
   capeHem.position.set(0, -0.82, -0.1);
@@ -1510,7 +2196,7 @@ export function createSoldierModel(options: {
   // Sculpted V-jaw human head with painted detailed face texture facing +Z!
   const cranium = new THREE.Mesh(makeSculptedHeadGeo(), faceMat);
   cranium.position.y = 0.215;
-  cranium.castShadow = true;
+  cranium.castShadow = castHero;
   headGroup.add(cranium);
 
   // 3D sculpted nose bridge & tip
@@ -1539,7 +2225,7 @@ export function createSoldierModel(options: {
   );
   hairCap.scale.set(1.03, 1.1, 1.08);
   hairCap.position.set(0, 0.015, -0.008);
-  hairCap.castShadow = true;
+  hairCap.castShadow = castHero;
   streetHairGroup.add(hairCap);
 
   // Back nape volume layers
@@ -1567,7 +2253,7 @@ export function createSoldierModel(options: {
     const m = new THREE.Mesh(lockGeoBang, hairMat);
     m.position.set(bx, by, bz);
     m.rotation.set(rx, ry, rz);
-    m.castShadow = true;
+    m.castShadow = castHero;
     streetHairGroup.add(m);
   }
 
@@ -1587,7 +2273,7 @@ export function createSoldierModel(options: {
     const m = new THREE.Mesh(lockGeoCrown, hairMat);
     m.position.set(cx, cy, cz);
     m.rotation.set(rx, ry, rz);
-    m.castShadow = true;
+    m.castShadow = castHero;
     streetHairGroup.add(m);
   }
 
@@ -1623,6 +2309,95 @@ export function createSoldierModel(options: {
   sunglassesGroup.add(bridge);
   headGroup.add(sunglassesGroup);
 
+  // ---- DJ ALOK AWAKENED SHORT SPIKY DARK BROWN HAIR + NEAT FULL BEARD + ROUND AMBER SUNGLASSES ----
+  const alokHairGroup = new THREE.Group();
+  alokHairGroup.position.set(0, 0.215, 0);
+  const alokSunglassesGroup = new THREE.Group();
+  alokSunglassesGroup.position.set(0, 0.22, 0.13);
+
+  if (buildAlok) {
+    // Clean dark barbershop skull hair hugging sides & nape
+    const alokHairBase = new THREE.Mesh(
+      new THREE.SphereGeometry(0.131, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      alokHairMat
+    );
+    alokHairBase.scale.set(1.01, 1.09, 1.06);
+    alokHairBase.position.set(0, 0.022, -0.008);
+    alokHairBase.castShadow = castHero;
+    alokHairGroup.add(alokHairBase);
+
+    // Textured short spiky top hair crest swept up/forward (matches reference photo!)
+    for (let i = 0; i < 11; i++) {
+      const row = i < 6 ? 0 : 1;
+      const idx = row === 0 ? i : i - 6;
+      const cnt = row === 0 ? 6 : 5;
+      const t = (idx / (cnt - 1)) * 2 - 1;
+      const tuft = new THREE.Mesh(
+        new THREE.ConeGeometry(0.036, 0.088 + (1 - Math.abs(t)) * 0.028, 6),
+        alokHairMat
+      );
+      tuft.position.set(t * 0.072, 0.145 - Math.abs(t) * 0.02, row === 0 ? 0.038 - Math.abs(t) * 0.024 : -0.036);
+      tuft.rotation.set(row === 0 ? 0.42 : -0.25, t * 0.18, -t * 0.35);
+      alokHairGroup.add(tuft);
+    }
+
+    // Crisp full trimmed jawline beard, chin goatee, sideburns & mustache!
+    const fullBeard = new THREE.Mesh(
+      new THREE.SphereGeometry(0.114, 14, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+      alokBeardMat
+    );
+    fullBeard.scale.set(0.96, 0.72, 0.94);
+    fullBeard.position.set(0, -0.038, 0.028);
+    alokHairGroup.add(fullBeard);
+
+    const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.015, 0.026), alokBeardMat);
+    mustache.position.set(0, -0.044, 0.116);
+    alokHairGroup.add(mustache);
+
+    const chinPatch = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.032, 0.024), alokBeardMat);
+    chinPatch.position.set(0, -0.078, 0.105);
+    alokHairGroup.add(chinPatch);
+
+    for (const sx of [-0.104, 0.104]) {
+      const sideburn = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.088, 0.038), alokBeardMat);
+      sideburn.position.set(sx, 0.008, 0.042);
+      alokHairGroup.add(sideburn);
+    }
+
+    // Iconic Round Dark-Framed Sunglasses with Bright Amber/Orange-Gold Lenses!
+    const roundLensGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.009, 18);
+    const roundRimGeo = new THREE.TorusGeometry(0.033, 0.0048, 8, 20);
+    for (const lx of [-0.04, 0.04]) {
+      const lens = new THREE.Mesh(roundLensGeo, alokAmberLensMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(lx, 0, 0.004);
+      alokSunglassesGroup.add(lens);
+
+      const rim = new THREE.Mesh(roundRimGeo, alokDarkFrameMat);
+      rim.position.set(lx, 0, 0.005);
+      alokSunglassesGroup.add(rim);
+
+      // Subtle glossy horizontal glare bar across upper lens
+      const glare = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.008, 0.004), alokGoldMat);
+      glare.position.set(lx - 0.004, 0.012, 0.009);
+      glare.rotation.z = 0.25;
+      alokSunglassesGroup.add(glare);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.006, 0.145), alokDarkFrameMat);
+      arm.position.set(lx + (lx < 0 ? -0.032 : 0.032), 0.008, -0.068);
+      arm.rotation.y = lx < 0 ? -0.14 : 0.14;
+      alokSunglassesGroup.add(arm);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, 0.009), alokDarkFrameMat);
+    bridge.position.set(0, 0.006, 0.007);
+    alokSunglassesGroup.add(bridge);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.0045, 0.008), alokGoldMat);
+    topBar.position.set(0, 0.022, 0.007);
+    alokSunglassesGroup.add(topBar);
+  }
+  headGroup.add(alokHairGroup);
+  headGroup.add(alokSunglassesGroup);
+
   // ---- ARMORED / TACTICAL HELMETS (sleek fitted proportions) ----
   const armorHelmetBase = new THREE.Group();
   const mask = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.098, 0.095, 14), darkMetalMat);
@@ -1633,7 +2408,7 @@ export function createSoldierModel(options: {
     vestMat
   );
   helmetDome.position.y = 0.235;
-  helmetDome.castShadow = true;
+  helmetDome.castShadow = castHero;
   armorHelmetBase.add(helmetDome);
   const visorFrame = new THREE.Mesh(
     new THREE.CylinderGeometry(0.138, 0.138, 0.068, 16, 1, true, -0.85, 1.7),
@@ -1769,6 +2544,7 @@ export function createSoldierModel(options: {
   // ---- ARTICULATED ANATOMICAL ARMS ----
   const armorArmParts: THREE.Object3D[] = [];
   const streetArmParts: THREE.Object3D[] = [];
+  const alokArmParts: THREE.Object3D[] = [];
 
   // Note: Right hand is at -X (viewer's left when facing +Z!), Left arm is at +X (viewer's right)
   const makeArm = (xOffset: number, isCharacterRight: boolean) => {
@@ -1788,7 +2564,7 @@ export function createSoldierModel(options: {
       ),
       clothMat
     );
-    upperArmor.castShadow = true;
+    upperArmor.castShadow = castHero;
     arm.add(upperArmor);
     armorArmParts.push(upperArmor);
 
@@ -1806,7 +2582,7 @@ export function createSoldierModel(options: {
       ),
       skinMat
     );
-    upperSkin.castShadow = true;
+    upperSkin.castShadow = castHero;
     sleeveGroup.add(upperSkin);
 
     const shirtSleeve = new THREE.Mesh(
@@ -1814,7 +2590,7 @@ export function createSoldierModel(options: {
       pinstripeMat
     );
     shirtSleeve.position.y = -0.075;
-    shirtSleeve.castShadow = true;
+    shirtSleeve.castShadow = castHero;
     sleeveGroup.add(shirtSleeve);
 
     const sleeveCuff = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.012, 8, 16), pinstripeMat);
@@ -1843,7 +2619,7 @@ export function createSoldierModel(options: {
       ),
       vestMat
     );
-    forearm.castShadow = true;
+    forearm.castShadow = castHero;
     armorForearmG.add(forearm);
     const wristRing = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.025, 10), trimMat);
     wristRing.position.y = -0.205;
@@ -1868,7 +2644,7 @@ export function createSoldierModel(options: {
       ),
       isCharacterRight ? skinMat : innerBlackTeeMat
     );
-    skinFore.castShadow = true;
+    skinFore.castShadow = castHero;
     streetForearmG.add(skinFore);
     if (isCharacterRight) {
       // Short dark cuff wristband + fingerless black tactical glove
@@ -1893,6 +2669,89 @@ export function createSoldierModel(options: {
     forearmGroup.add(streetForearmG);
     streetArmParts.push(streetForearmG);
 
+    // ---- DJ ALOK AWAKENED ROLLED TRENCH SLEEVES, SKULL PATCH, SPIKED BRACELET & BARE FOREARMS ----
+    if (buildAlok) {
+      const alokUpperG = new THREE.Group();
+      const aSleeve = new THREE.Mesh(
+        makeLatheLimb(
+          [
+            [0.064, -0.26],
+            [0.072, -0.14],
+            [0.08, -0.02],
+            [0.066, 0.04],
+          ],
+          12
+        ),
+        alokCoatMat
+      );
+      aSleeve.castShadow = castHero;
+      alokUpperG.add(aSleeve);
+
+      // Razor-sharp silver-white skull graphic decal on right upper arm sleeve!
+      if (isCharacterRight) {
+        const patchMat = new THREE.MeshBasicMaterial({
+          map: getAlokSkullPatchTex(),
+          transparent: true,
+          side: THREE.DoubleSide,
+        });
+        const patch = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.105), patchMat);
+        patch.position.set(-0.078, -0.115, 0.006);
+        patch.rotation.y = -Math.PI / 2;
+        alokUpperG.add(patch);
+      }
+
+      // Flared rolled trench coat cuff at elbow!
+      const cuffFlare = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.076, 0.088, 0.095, 12),
+        alokCoatMat
+      );
+      cuffFlare.position.y = -0.23;
+      alokUpperG.add(cuffFlare);
+      arm.add(alokUpperG);
+      alokArmParts.push(alokUpperG);
+
+      const alokForearmG = new THREE.Group();
+      // Muscular bare tanned forearm emerging from rolled cuff
+      const aBareFore = new THREE.Mesh(
+        makeLatheLimb(
+          [
+            [0.039, -0.21],
+            [0.048, -0.11],
+            [0.056, 0.0],
+          ],
+          10
+        ),
+        skinMat
+      );
+      aBareFore.castShadow = castHero;
+      alokForearmG.add(aBareFore);
+
+      // Spiked black leather bracelet on left wrist (signature reference detail!)
+      if (!isCharacterRight) {
+        const wristBand = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.045, 0.034, 10), alokBootMat);
+        wristBand.position.y = -0.19;
+        alokForearmG.add(wristBand);
+        for (let sp = 0; sp < 5; sp++) {
+          const ang = (sp / 5) * Math.PI * 2;
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.022, 4), alokSilverSkullMat);
+          spike.position.set(Math.cos(ang) * 0.052, -0.19, Math.sin(ang) * 0.052);
+          spike.rotation.z = -Math.cos(ang) * (Math.PI / 2);
+          spike.rotation.x = Math.sin(ang) * (Math.PI / 2);
+          alokForearmG.add(spike);
+        }
+      }
+
+      // Dark fingerless tactical glove + tanned fingers
+      const aGlove = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.064, 0.042), alokBootMat);
+      aGlove.position.y = -0.245;
+      alokForearmG.add(aGlove);
+      const aFingers = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.036, 0.03), skinMat);
+      aFingers.position.y = -0.285;
+      alokForearmG.add(aFingers);
+      forearmGroup.add(alokForearmG);
+      alokArmParts.push(alokForearmG);
+    }
+
     return { arm, forearmGroup };
   };
 
@@ -1910,23 +2769,114 @@ export function createSoldierModel(options: {
 
   torsoGroup.add(leftArm, rightArm);
 
+  // ---- SLEEK GOLDEN-AMBER "DROP THE BEAT" STAGE AURA (low-draw-call, silky smooth!) ----
+  const alokFloorRing = new THREE.Group();
+  alokFloorRing.position.y = 0.028;
+  const alokFloorGlow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.06, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  alokFloorGlow.rotation.x = -Math.PI / 2;
+  alokFloorRing.add(alokFloorGlow);
+  const alokOuterRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.84, 0.94, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  alokOuterRing.rotation.x = -Math.PI / 2;
+  alokFloorRing.add(alokOuterRing);
+  const alokInnerRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.56, 0.62, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xfde68a,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  alokInnerRing.rotation.x = -Math.PI / 2;
+  alokInnerRing.position.y = 0.004;
+  alokFloorRing.add(alokInnerRing);
+  const alokEqBars: THREE.Mesh[] = [];
+  if (buildAlok) {
+    const barGeo = new THREE.BoxGeometry(0.036, 0.26, 0.022);
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const bar = new THREE.Mesh(
+        barGeo,
+        i % 2 === 0 ? alokAmberGlowMat : alokGoldMat
+      );
+      bar.position.set(Math.cos(ang) * 0.89, 0.13, Math.sin(ang) * 0.89);
+      bar.rotation.y = -ang;
+      alokFloorRing.add(bar);
+      alokEqBars.push(bar);
+    }
+    // Floating mid-body golden energy halo orbiting around character for dramatic presence
+    const waistHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.68, 0.014, 6, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.68,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    waistHalo.rotation.x = Math.PI / 2 + 0.22;
+    waistHalo.position.y = 1.08;
+    alokFloorRing.add(waistHalo);
+  }
+  root.add(alokFloorRing);
+
   const applySkinVisuals = (style: string, accessory = 'none') => {
     const isStreet = style === 'street_hair';
+    const isAlok = style === 'alok_dj';
+    const isHuman = isStreet || isAlok;
 
-    // Swap whole-body anatomical layer between Streetwear Human and Tactical Armored
+    // Warm tanned Brazilian skin tint for DJ Alok vs fair tone for others
+    if (isAlok) {
+      skinMat.color.setHex(0xc88d65);
+      faceMat.color.setHex(0xd4966c);
+    } else {
+      skinMat.color.setHex(0xf4dfd0);
+      faceMat.color.setHex(0xf7e6da);
+    }
+
+    // Swap whole-body anatomical layer between Armored, Streetwear Panda, and DJ Alok Admin
     shortsWaist.visible = isStreet;
-    armorBeltGroup.visible = !isStreet;
-    armorTorsoGroup.visible = !isStreet;
+    alokWaistGroup.visible = isAlok;
+    armorBeltGroup.visible = !isHuman;
+    armorTorsoGroup.visible = !isHuman;
     streetTorsoGroup.visible = isStreet;
-    for (const o of armorLegParts) o.visible = !isStreet;
+    alokTorsoGroup.visible = isAlok;
+    for (const o of armorLegParts) o.visible = !isHuman;
     for (const o of streetLegParts) o.visible = isStreet;
-    for (const o of armorArmParts) o.visible = !isStreet;
+    for (const o of alokLegParts) o.visible = isAlok;
+    for (const o of armorArmParts) o.visible = !isHuman;
     for (const o of streetArmParts) o.visible = isStreet;
+    for (const o of alokArmParts) o.visible = isAlok;
 
     // Headgear vs realistic exposed face/hair/sunglasses
     streetHairGroup.visible = isStreet;
     sunglassesGroup.visible = isStreet;
-    armorHelmetBase.visible = !isStreet;
+    alokHairGroup.visible = isAlok;
+    alokSunglassesGroup.visible = isAlok;
+    armorHelmetBase.visible = !isHuman;
 
     samuraiHorns.visible = style === 'samurai';
     demonHorns.visible = style === 'demon';
@@ -1942,6 +2892,7 @@ export function createSoldierModel(options: {
     wingsGroup.visible = accessory === 'wings';
     haloGroup.visible = accessory === 'halo';
     bladesGroup.visible = accessory === 'blades';
+    alokFloorRing.visible = accessory === 'dj_aura' || isAlok;
   };
   applySkinVisuals(initialSkin.helmetStyle, initialSkin.accessory ?? 'none');
 
@@ -2066,6 +3017,8 @@ export function createSoldierModel(options: {
     recoil,
     timeSec,
     lobbyPose = false,
+    emote = null,
+    emoteTime = 0,
   }) => {
     const moving = moveSpeedRatio > 0.08;
     const clampedMove = THREE.MathUtils.clamp(moveSpeedRatio, 0, 1.35);
@@ -2078,6 +3031,80 @@ export function createSoldierModel(options: {
     }
     if (capeGroup.visible) {
       capeMesh.rotation.x = 0.12 + clampedMove * 0.38 + Math.sin(timeSec * 4.5) * 0.04;
+    }
+    if (alokFloorRing.visible) {
+      alokFloorRing.rotation.y = timeSec * 0.85;
+      const beatPulse = 1 + Math.sin(timeSec * 6.5) * 0.06;
+      alokOuterRing.scale.set(beatPulse, beatPulse, 1);
+      alokInnerRing.scale.set(1.04 - Math.sin(timeSec * 6.5) * 0.05, 1.04 - Math.sin(timeSec * 6.5) * 0.05, 1);
+      for (let i = 0; i < alokEqBars.length; i++) {
+        const wave = 0.38 + Math.abs(Math.sin(timeSec * 7.2 + i * 0.7)) * 1.45;
+        alokEqBars[i].scale.y = wave;
+        alokEqBars[i].position.y = 0.11 * wave;
+      }
+    }
+
+    // Victory / Celebration Emote playback (both Lobby 3D preview & in-match!)
+    if (emote) {
+      weaponMount.visible = false;
+      const et = emoteTime || timeSec;
+      if (emote === 'dj_drop') {
+        const beat = Math.sin(et * 8.5);
+        bodyGroup.position.y = Math.abs(beat) * 0.095;
+        torsoGroup.rotation.set(0.08 + beat * 0.08, Math.sin(et * 4.25) * 0.28, beat * 0.09);
+        headGroup.rotation.set(0.14 * Math.sin(et * 8.5), Math.sin(et * 4.25) * 0.16, -beat * 0.08);
+        leftLeg.rotation.set(-0.18 + beat * 0.22, 0.1, 0.14);
+        leftKnee.rotation.x = 0.32 + Math.max(0, -beat) * 0.25;
+        rightLeg.rotation.set(0.1 - beat * 0.22, -0.1, -0.14);
+        rightKnee.rotation.x = 0.22 + Math.max(0, beat) * 0.25;
+        // Hands raised pumping to the beat like DJ Alok!
+        rightArm.rotation.set(-2.35 + beat * 0.36, -0.25, -0.35);
+        rightForearm.rotation.set(-0.42, 0, 0);
+        leftArm.rotation.set(-1.35 - beat * 0.22, 0.55, 0.45);
+        leftForearm.rotation.set(-0.95, 0, 0);
+      } else if (emote === 'victory_fist') {
+        const punch = Math.sin(et * 6.0);
+        bodyGroup.position.y = Math.max(0, punch) * 0.14;
+        torsoGroup.rotation.set(-0.1 + punch * 0.12, Math.sin(et * 3.0) * 0.22, 0);
+        headGroup.rotation.set(-0.16, 0, 0);
+        leftLeg.rotation.set(-0.1, -0.1, 0.12);
+        rightLeg.rotation.set(0.08, 0.1, -0.12);
+        leftKnee.rotation.x = 0.18;
+        rightKnee.rotation.x = 0.12;
+        rightArm.rotation.set(-2.85 + Math.max(0, punch) * -0.18, 0.1, -0.25);
+        rightForearm.rotation.set(-0.22, 0, 0);
+        leftArm.rotation.set(-0.45, -0.3, 0.42);
+        leftForearm.rotation.set(-0.85, 0, 0);
+      } else if (emote === 'salute_king') {
+        const sway = Math.sin(et * 2.2) * 0.04;
+        bodyGroup.position.y = sway * 0.4;
+        torsoGroup.rotation.set(-0.04, 0, 0);
+        headGroup.rotation.set(-0.08, 0.12, 0);
+        leftLeg.rotation.set(0, -0.08, 0.05);
+        rightLeg.rotation.set(0, 0.08, -0.05);
+        leftKnee.rotation.x = 0.04;
+        rightKnee.rotation.x = 0.04;
+        // Crisp military-king forehead salute with right hand
+        rightArm.rotation.set(-1.75, -0.25, -0.82);
+        rightForearm.rotation.set(-1.68, 0.35, 0.28);
+        leftArm.rotation.set(0.08, 0, 0.18 + sway);
+        leftForearm.rotation.set(-0.32, 0, 0);
+      } else {
+        // dark_throne: levitating mythic sovereign cross-arm float
+        const hover = Math.sin(et * 3.0) * 0.09;
+        bodyGroup.position.y = 0.18 + hover;
+        torsoGroup.rotation.set(-0.08, Math.sin(et * 1.6) * 0.16, 0);
+        headGroup.rotation.set(0.06, -Math.sin(et * 1.6) * 0.12, 0);
+        leftLeg.rotation.set(-0.28, -0.1, 0.12);
+        leftKnee.rotation.x = 0.48;
+        rightLeg.rotation.set(-0.12, 0.1, -0.12);
+        rightKnee.rotation.x = 0.28;
+        rightArm.rotation.set(-1.15, 0.65, -0.12);
+        rightForearm.rotation.set(-1.35, 0.45, 0);
+        leftArm.rotation.set(-1.15, -0.65, 0.12);
+        leftForearm.rotation.set(-1.35, -0.45, 0);
+      }
+      return;
     }
 
     // Relaxed hero showcase stance in Lobby (keeps face, shirt, chains, pouch & slippers unobstructed!)
@@ -2155,6 +3182,37 @@ export function createSoldierModel(options: {
     leftForearm.rotation.set(-0.65, 0, 0);
     rightArm.rotation.set(-0.9 - aimPitch * 0.4 - armBob * 0.5 + recoil * 0.8, -0.2, 0);
     rightForearm.rotation.set(-0.65, 0, 0);
+
+    // Animate radiant energy weapon aura (zero allocations per frame)
+    const auraData = currentWeaponGroup?.userData?.weaponAura as
+      | {
+          rings: THREE.Mesh[];
+          shards: THREE.Mesh[];
+          glowTube: THREE.Mesh;
+          baseLen: number;
+          centerZ: number;
+          speed: number;
+        }
+      | undefined;
+    if (auraData) {
+      const sp = auraData.speed;
+      const pulse = 1 + Math.sin(timeSec * sp * 2.2) * 0.11;
+      auraData.glowTube.scale.set(pulse, 1, pulse);
+      for (let i = 0; i < auraData.rings.length; i++) {
+        const ring = auraData.rings[i];
+        ring.rotation.z = timeSec * (i % 2 === 0 ? sp : -sp * 1.25) + i * 1.1;
+        ring.rotation.y = Math.sin(timeSec * sp * 0.8 + i) * 0.25;
+      }
+      const sc = auraData.shards.length;
+      for (let i = 0; i < sc; i++) {
+        const shard = auraData.shards[i];
+        const ang = timeSec * sp * 1.35 + (i * Math.PI * 2) / sc;
+        const zOff = auraData.centerZ + Math.sin(ang * 0.7 + i) * (auraData.baseLen * 0.42);
+        shard.position.set(Math.cos(ang) * 0.088, 0.055 + Math.sin(ang) * 0.068, zOff);
+        shard.rotation.y = ang * 2;
+        shard.rotation.x = ang;
+      }
+    }
   };
 
   const dispose = () => {
@@ -2643,7 +3701,7 @@ export function createIslandEnvironment(
   const shootableObstacles: THREE.Object3D[] = [];
   const disposables: { dispose: () => void }[] = [];
 
-  const cloudsGroup = createSkyDome(scene, disposables, 1380);
+  const cloudsGroup = createSkyDome(scene, disposables, 4000);
 
   const shadowTexture = createContactShadowTexture();
   const terrainTex = createTerrainDetailTexture(renderer);
@@ -2676,8 +3734,8 @@ export function createIslandEnvironment(
     blueContainerTex
   );
 
-  // Massively expanded 980m x 980m high-detail island terrain mesh
-  const terrainGeo = new THREE.PlaneGeometry(980, 980, 176, 176);
+  // Massively expanded 2920m x 2920m island terrain (~10x area!), optimized 112x112 grid for silky FPS & fast raycasts
+  const terrainGeo = new THREE.PlaneGeometry(4400, 4400, 112, 112);
   terrainGeo.rotateX(-Math.PI / 2);
   const posAttr = terrainGeo.attributes.position;
   const colors = new Float32Array(posAttr.count * 3);
@@ -2699,13 +3757,13 @@ export function createIslandEnvironment(
     const dist = Math.hypot(x, z);
     if (y < 0.15) {
       tmpColor.copy(cWetSand);
-    } else if (y < 1.15 || dist > 358) {
+    } else if (y < 1.15 || dist > 1700) {
       const st = THREE.MathUtils.clamp((y - 0.15) / 1.0, 0, 1);
       tmpColor.copy(cWetSand).lerp(cSand, st);
     } else {
       const onRoad =
-        Math.abs(x) < 6.4 || Math.abs(z) < 6.4 || Math.abs(Math.abs(x) - Math.abs(z)) < 4.2;
-      if (onRoad && dist < 332) {
+        Math.abs(x) < 8.5 || Math.abs(z) < 8.5 || Math.abs(Math.abs(x) - Math.abs(z)) < 5.6;
+      if (onRoad && dist < 1640) {
         tmpColor.copy(cRoad);
       } else {
         const patch = (Math.sin(x * 0.055) * Math.cos(z * 0.048) + 1) * 0.5;
@@ -2738,7 +3796,7 @@ export function createIslandEnvironment(
   disposables.push(terrainGeo, terrainMat);
 
   // Realistic coastal tropical ocean shader with animated ripples, turquoise shallows & golden sun glint
-  const oceanGeo = new THREE.PlaneGeometry(3600, 3600, 1, 1);
+  const oceanGeo = new THREE.PlaneGeometry(9600, 9600, 1, 1);
   oceanGeo.rotateX(-Math.PI / 2);
   const oceanMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -2791,7 +3849,7 @@ export function createIslandEnvironment(
 
         // Match horizon fog seamlessly
         float camDist = length(cameraPosition - vWorldPos);
-        float fogAmt = 1.0 - exp(-pow(camDist * 0.00118, 2.0));
+        float fogAmt = 1.0 - exp(-pow(camDist * 0.00046, 2.0));
         col = mix(col, uFogColor, clamp(fogAmt, 0.0, 1.0));
         gl_FragColor = vec4(col, 1.0);
       }
@@ -2854,7 +3912,7 @@ export function createIslandEnvironment(
     const geo = new THREE.BoxGeometry(w, h, d);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(localX, localY, localZ);
-    mesh.castShadow = !isSoftwareGl;
+    mesh.castShadow = !isSoftwareGl && w * h * d > 18;
     mesh.receiveShadow = true;
     parent.add(mesh);
     shootableObstacles.push(mesh);
@@ -3082,76 +4140,128 @@ export function createIslandEnvironment(
     scene.add(group);
   };
 
-  // Build all 20 rich POIs across the massive 420m island!
+  // Build 62+ rich houses, sniper towers & container decks across the colossal 1320m island!
+  // 1) Central Clock Tower & dense inner village (immediate combat + lots of ambush cover!)
   addSniperTower(0, 0, roofRedMat);
-  addClimbableHouse(-24, -18, stuccoCreamMat, roofRedMat);
-  addClimbableHouse(24, 20, stuccoSandMat, roofSlateMat);
+  addClimbableHouse(-28, -22, stuccoCreamMat, roofRedMat);
+  addClimbableHouse(28, 24, stuccoSandMat, roofSlateMat);
+  addClimbableHouse(-32, 28, stuccoSandMat, roofRedMat);
+  addClimbableHouse(34, -26, stuccoCreamMat, roofSlateMat);
+  addClimbableHouse(0, -48, stuccoCreamMat, roofRedMat);
+  addClimbableHouse(0, 48, stuccoSandMat, roofSlateMat);
+  addClimbableHouse(-62, -4, stuccoCreamMat, roofSlateMat);
+  addClimbableHouse(64, 8, stuccoSandMat, roofRedMat);
+  addContainerDeck(-56, -54, oliveMat, rustMat);
+  addContainerDeck(58, 56, blueMat, sandMat);
+  addContainerDeck(-58, 60, rustMat, sandMat);
+  addContainerDeck(60, -56, oliveMat, blueMat);
 
-  addContainerDeck(-115, -72, oliveMat, rustMat);
-  addClimbableHouse(-132, -90, stuccoSandMat, roofSlateMat);
+  // 2) Inner-ring compounds (Xưởng Cơ Khí, Trạm Ra-đa, Đỉnh Quân Sự, Làng Thông)
+  addContainerDeck(-165, -115, oliveMat, rustMat);
+  addClimbableHouse(-188, -138, stuccoSandMat, roofSlateMat);
+  addClimbableHouse(-142, -96, stuccoCreamMat, roofRedMat);
 
-  addClimbableHouse(122, -92, stuccoCreamMat, roofRedMat);
-  addSniperTower(142, -106, roofSlateMat);
+  addClimbableHouse(175, -130, stuccoCreamMat, roofRedMat);
+  addSniperTower(198, -148, roofSlateMat);
+  addClimbableHouse(152, -112, stuccoSandMat, roofSlateMat);
 
-  addSniperTower(108, 108, roofRedMat);
-  addClimbableHouse(86, 120, stuccoSandMat, roofSlateMat);
+  addSniperTower(160, 160, roofRedMat);
+  addClimbableHouse(132, 178, stuccoSandMat, roofSlateMat);
+  addClimbableHouse(188, 146, stuccoCreamMat, roofRedMat);
 
-  addClimbableHouse(-112, 106, stuccoCreamMat, roofRedMat);
-  addContainerDeck(-92, 126, sandMat, blueMat);
+  addClimbableHouse(-165, 155, stuccoCreamMat, roofRedMat);
+  addContainerDeck(-142, 178, sandMat, blueMat);
+  addClimbableHouse(-188, 134, stuccoSandMat, roofSlateMat);
 
-  addContainerDeck(-206, 18, blueMat, rustMat);
-  addSniperTower(-184, 38, roofSlateMat);
+  // 3) Mid-ring towns (~340m–410m)
+  addContainerDeck(-380, 32, blueMat, rustMat);
+  addSniperTower(-352, 54, roofSlateMat);
+  addClimbableHouse(-406, 12, stuccoCreamMat, roofRedMat);
 
-  addClimbableHouse(204, 14, stuccoCreamMat, roofRedMat);
-  addClimbableHouse(182, -14, stuccoSandMat, roofSlateMat);
+  addClimbableHouse(375, 24, stuccoCreamMat, roofRedMat);
+  addClimbableHouse(348, -6, stuccoSandMat, roofSlateMat);
+  addClimbableHouse(404, 48, stuccoCreamMat, roofRedMat);
 
-  addContainerDeck(-14, 206, rustMat, sandMat);
-  addSniperTower(14, 192, roofRedMat);
+  addContainerDeck(-24, 385, rustMat, sandMat);
+  addSniperTower(12, 365, roofRedMat);
+  addClimbableHouse(-52, 405, stuccoSandMat, roofSlateMat);
 
-  addClimbableHouse(16, -208, stuccoSandMat, roofSlateMat);
-  addSniperTower(-14, -190, roofRedMat);
+  addClimbableHouse(28, -385, stuccoSandMat, roofSlateMat);
+  addSniperTower(-6, -365, roofRedMat);
+  addClimbableHouse(58, -405, stuccoCreamMat, roofRedMat);
 
-  addSniperTower(176, 176, roofRedMat);
-  addContainerDeck(-186, -158, oliveMat, blueMat);
-  addClimbableHouse(184, -172, stuccoCreamMat, roofRedMat);
+  addSniperTower(345, 335, roofRedMat);
+  addClimbableHouse(320, 355, stuccoCreamMat, roofSlateMat);
+  addContainerDeck(-355, -315, oliveMat, blueMat);
+  addClimbableHouse(-330, -295, stuccoSandMat, roofRedMat);
+  addClimbableHouse(360, -325, stuccoCreamMat, roofRedMat);
+  addSniperTower(332, -305, roofSlateMat);
 
-  // 8 new outer-island compounds
-  addContainerDeck(-295, -95, blueMat, sandMat);
-  addSniperTower(-272, -112, roofRedMat);
-  addClimbableHouse(292, 112, stuccoSandMat, roofRedMat);
-  addSniperTower(270, 96, roofSlateMat);
-  addContainerDeck(-286, 142, oliveMat, rustMat);
-  addClimbableHouse(-262, 160, stuccoCreamMat, roofSlateMat);
-  addClimbableHouse(288, -124, stuccoCreamMat, roofRedMat);
-  addClimbableHouse(264, -140, stuccoSandMat, roofSlateMat);
-  addSniperTower(-16, -318, roofSlateMat);
-  addClimbableHouse(12, -304, stuccoCreamMat, roofRedMat);
-  addClimbableHouse(18, 316, stuccoSandMat, roofRedMat);
-  addSniperTower(-12, 300, roofSlateMat);
-  addContainerDeck(-178, 296, sandMat, blueMat);
-  addContainerDeck(182, 294, rustMat, oliveMat);
+  // 4) Outer colossal districts (~660m–950m)
+  addContainerDeck(-690, -220, blueMat, sandMat);
+  addSniperTower(-660, -242, roofRedMat);
+  addClimbableHouse(-718, -198, stuccoCreamMat, roofSlateMat);
 
-  // Additional field cover walls along highways & tactical ridges
+  addClimbableHouse(685, 245, stuccoSandMat, roofRedMat);
+  addSniperTower(655, 224, roofSlateMat);
+  addClimbableHouse(716, 265, stuccoCreamMat, roofRedMat);
+
+  addContainerDeck(-665, 320, oliveMat, rustMat);
+  addClimbableHouse(-638, 342, stuccoCreamMat, roofSlateMat);
+
+  addClimbableHouse(675, -265, stuccoCreamMat, roofRedMat);
+  addClimbableHouse(646, -285, stuccoSandMat, roofSlateMat);
+
+  addSniperTower(-35, -740, roofSlateMat);
+  addClimbableHouse(-6, -722, stuccoCreamMat, roofRedMat);
+  addClimbableHouse(40, 735, stuccoSandMat, roofRedMat);
+  addSniperTower(8, 712, roofSlateMat);
+
+  addContainerDeck(-460, 680, sandMat, blueMat);
+  addClimbableHouse(-432, 658, stuccoCreamMat, roofRedMat);
+  addContainerDeck(470, 675, rustMat, oliveMat);
+  addClimbableHouse(440, 652, stuccoSandMat, roofSlateMat);
+
+  // Far perimeter outposts
+  addSniperTower(-920, 45, roofRedMat);
+  addClimbableHouse(-890, 22, stuccoCreamMat, roofSlateMat);
+  addClimbableHouse(925, -30, stuccoSandMat, roofRedMat);
+  addSniperTower(896, -8, roofSlateMat);
+  addContainerDeck(-360, -880, blueMat, oliveMat);
+  addClimbableHouse(-334, -858, stuccoCreamMat, roofRedMat);
+  addContainerDeck(375, 910, rustMat, sandMat);
+  addClimbableHouse(348, 886, stuccoSandMat, roofSlateMat);
+
+  // Field cover walls & ambush crates along highways & sniper ridges
   const fieldCovers = [
-    { x: -46, z: -32, w: 4.4, h: 1.7, d: 1.3, mat: concreteMat },
-    { x: 46, z: -34, w: 1.3, h: 1.7, d: 4.4, mat: concreteMat },
-    { x: -48, z: 42, w: 2.8, h: 1.6, d: 2.8, mat: woodCrateMat },
-    { x: 52, z: 44, w: 4.2, h: 1.7, d: 1.3, mat: concreteMat },
-    { x: 0, z: -72, w: 6.8, h: 3.0, d: 2.8, mat: rustMat },
-    { x: 0, z: 72, w: 6.8, h: 3.0, d: 2.8, mat: oliveMat },
-    { x: -78, z: 8, w: 2.8, h: 3.0, d: 6.4, mat: sandMat },
-    { x: 78, z: 6, w: 2.8, h: 3.0, d: 6.4, mat: blueMat },
-    { x: -32, z: -136, w: 5.0, h: 1.75, d: 1.4, mat: concreteMat },
-    { x: 36, z: 140, w: 5.0, h: 1.75, d: 1.4, mat: concreteMat },
-    { x: -152, z: -120, w: 6.2, h: 2.8, d: 2.6, mat: blueMat },
-    { x: 152, z: -132, w: 6.2, h: 2.8, d: 2.6, mat: rustMat },
-    { x: -152, z: 138, w: 6.2, h: 2.8, d: 2.6, mat: oliveMat },
-    { x: -232, z: -48, w: 6.2, h: 2.8, d: 2.6, mat: sandMat },
-    { x: 238, z: 58, w: 6.2, h: 2.8, d: 2.6, mat: rustMat },
-    { x: -236, z: 212, w: 5.6, h: 1.8, d: 1.5, mat: concreteMat },
-    { x: 236, z: -214, w: 5.6, h: 1.8, d: 1.5, mat: concreteMat },
-    { x: 108, z: -242, w: 6.2, h: 2.8, d: 2.6, mat: blueMat },
-    { x: -108, z: 242, w: 6.2, h: 2.8, d: 2.6, mat: oliveMat },
+    { x: -78, z: -22, w: 6.0, h: 2.0, d: 1.5, mat: concreteMat },
+    { x: 78, z: -24, w: 1.5, h: 2.0, d: 6.0, mat: concreteMat },
+    { x: -82, z: 32, w: 3.2, h: 1.7, d: 3.2, mat: woodCrateMat },
+    { x: 86, z: 34, w: 5.5, h: 1.9, d: 1.5, mat: concreteMat },
+    { x: 0, z: -110, w: 7.4, h: 3.0, d: 2.9, mat: rustMat },
+    { x: 0, z: 112, w: 7.4, h: 3.0, d: 2.9, mat: oliveMat },
+    { x: -118, z: 10, w: 2.9, h: 3.0, d: 7.2, mat: sandMat },
+    { x: 120, z: 8, w: 2.9, h: 3.0, d: 7.2, mat: blueMat },
+    { x: -240, z: -80, w: 6.4, h: 2.8, d: 2.8, mat: blueMat },
+    { x: 245, z: -72, w: 6.4, h: 2.8, d: 2.8, mat: rustMat },
+    { x: -248, z: 95, w: 6.4, h: 2.8, d: 2.8, mat: oliveMat },
+    { x: 252, z: 88, w: 6.4, h: 2.8, d: 2.8, mat: sandMat },
+    { x: -48, z: -220, w: 6.2, h: 1.9, d: 1.6, mat: concreteMat },
+    { x: 52, z: 228, w: 6.2, h: 1.9, d: 1.6, mat: concreteMat },
+    { x: -280, z: -210, w: 6.8, h: 2.9, d: 2.8, mat: rustMat },
+    { x: 280, z: -218, w: 6.8, h: 2.9, d: 2.8, mat: oliveMat },
+    { x: -275, z: 225, w: 6.8, h: 2.9, d: 2.8, mat: sandMat },
+    { x: 282, z: 222, w: 6.8, h: 2.9, d: 2.8, mat: blueMat },
+    { x: -520, z: -90, w: 7.2, h: 3.0, d: 3.0, mat: oliveMat },
+    { x: 520, z: 95, w: 7.2, h: 3.0, d: 3.0, mat: rustMat },
+    { x: -160, z: -540, w: 7.0, h: 2.0, d: 1.6, mat: concreteMat },
+    { x: 165, z: 545, w: 7.0, h: 2.0, d: 1.6, mat: concreteMat },
+    { x: -540, z: 460, w: 7.2, h: 3.0, d: 3.0, mat: blueMat },
+    { x: 540, z: -460, w: 7.2, h: 3.0, d: 3.0, mat: sandMat },
+    { x: -780, z: -120, w: 7.4, h: 3.0, d: 3.0, mat: rustMat },
+    { x: 785, z: 120, w: 7.4, h: 3.0, d: 3.0, mat: oliveMat },
+    { x: -210, z: 740, w: 6.8, h: 2.2, d: 1.8, mat: concreteMat },
+    { x: 215, z: -745, w: 6.8, h: 2.2, d: 1.8, mat: concreteMat },
   ];
 
   for (const spot of fieldCovers) {
@@ -3177,18 +4287,19 @@ export function createIslandEnvironment(
   const trunkInstances = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
   const crownInstances = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
   const crownUpperInstances = new THREE.InstancedMesh(crownUpperGeo, crownMat, treeCount);
+  // Keep tree shadows lightweight: only base trunk & lower crown cast on GPU; upper crown skips shadow pass
   trunkInstances.castShadow = !isSoftwareGl;
-  crownInstances.castShadow = !isSoftwareGl;
+  crownInstances.castShadow = false;
   crownInstances.receiveShadow = true;
-  crownUpperInstances.castShadow = !isSoftwareGl;
-  crownUpperInstances.receiveShadow = true;
+  crownUpperInstances.castShadow = false;
+  crownUpperInstances.receiveShadow = false;
 
-  const rockCount = 210;
-  const rockGeo = new THREE.DodecahedronGeometry(1.7, 1);
-  rockGeo.translate(0, 0.82, 0);
+  const rockCount = 260;
+  const rockGeo = new THREE.DodecahedronGeometry(1.9, 1);
+  rockGeo.translate(0, 0.85, 0);
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x67696d, roughness: 0.88, metalness: 0.04 });
   const rockInstances = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
-  rockInstances.castShadow = !isSoftwareGl;
+  rockInstances.castShadow = false;
   rockInstances.receiveShadow = true;
 
   // Ground foliage bush tufts for foreground realism
@@ -3212,7 +4323,7 @@ export function createIslandEnvironment(
   while (placedTrees < treeCount && attempts < 4500) {
     attempts++;
     const angle = rand() * Math.PI * 2;
-    const radius = 32 + Math.pow(rand(), 0.7) * 320;
+    const radius = 58 + Math.pow(rand(), 0.72) * 1040;
     const tx = Math.cos(angle) * radius;
     const tz = Math.sin(angle) * radius;
 
@@ -3270,7 +4381,7 @@ export function createIslandEnvironment(
   let placedRocks = 0;
   for (let i = 0; i < rockCount; i++) {
     const angle = rand() * Math.PI * 2;
-    const radius = 34 + rand() * 328;
+    const radius = 64 + rand() * 1020;
     const rx = Math.cos(angle) * radius;
     const rz = Math.sin(angle) * radius;
     const ry = groundHeightAt(rx, rz, 'br');
@@ -3308,7 +4419,7 @@ export function createIslandEnvironment(
   let placedBushes = 0;
   for (let i = 0; i < bushCount; i++) {
     const angle = rand() * Math.PI * 2;
-    const radius = 22 + rand() * 320;
+    const radius = 40 + rand() * 1020;
     const bx = Math.cos(angle) * radius;
     const bz = Math.sin(angle) * radius;
     if (Math.abs(bx) < 9 || Math.abs(bz) < 9) continue;
@@ -3373,7 +4484,7 @@ export function createClashSquadArena(
   const shootableObstacles: THREE.Object3D[] = [];
   const disposables: { dispose: () => void }[] = [];
 
-  const cloudsGroup = createSkyDome(scene, disposables, 420);
+  const cloudsGroup = createSkyDome(scene, disposables, 920);
 
   const shadowTexture = createContactShadowTexture();
   const concreteTex = createConcreteTexture(renderer);
@@ -3421,7 +4532,8 @@ export function createClashSquadArena(
     const geo = new THREE.BoxGeometry(w, h, d);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
-    mesh.castShadow = !isSoftwareGl;
+    // Keep shadow pass fast by only casting shadows from substantial structures
+    mesh.castShadow = !isSoftwareGl && w * h * d > 16;
     mesh.receiveShadow = true;
     scene.add(mesh);
     shootableObstacles.push(mesh);
@@ -3448,46 +4560,110 @@ export function createClashSquadArena(
     }
   };
 
-  // Perimeter Walls
-  addBox(CS_ARENA_HALF_W * 2 + 2, 6.2, 1.5, 0, 3.1, -CS_ARENA_HALF_L, wallMat);
-  addBox(CS_ARENA_HALF_W * 2 + 2, 6.2, 1.5, 0, 3.1, CS_ARENA_HALF_L, wallMat);
-  addBox(1.5, 6.2, CS_ARENA_HALF_L * 2, -CS_ARENA_HALF_W, 3.1, 0, wallMat);
-  addBox(1.5, 6.2, CS_ARENA_HALF_L * 2, CS_ARENA_HALF_W, 3.1, 0, wallMat);
+  // Helper: Enterable & Climbable 2-Story Tactical House inside Clash Squad!
+  const addCsHouse = (cx: number, cz: number, roofMatRef: THREE.Material) => {
+    const grpH = new THREE.Group();
+    scene.add(grpH);
+    const f2Y = 3.7;
+    // Back, left, right walls + front wall with wide center doorway
+    addBox(12.0, 3.6, 0.6, cx, 1.8, cz - 4.8, wallMat);
+    addBox(0.6, 3.6, 9.6, cx - 5.7, 1.8, cz, wallMat);
+    addBox(0.6, 3.6, 9.6, cx + 5.7, 1.8, cz, wallMat);
+    addBox(3.8, 3.6, 0.6, cx - 3.9, 1.8, cz + 4.8, wallMat);
+    addBox(3.8, 3.6, 0.6, cx + 3.9, 1.8, cz + 4.8, wallMat);
+    // Interior cover crate
+    addBox(2.0, 1.4, 1.6, cx - 2.6, 0.7, cz - 1.6, woodMat, true);
+    // 2F walkable slab + sniper waist-high parapets
+    addBox(12.4, 0.36, 10.4, cx, f2Y - 0.18, cz, wallMat, true);
+    addBox(12.0, 1.05, 0.45, cx, f2Y + 0.52, cz + 4.85, wallMat);
+    addBox(12.0, 1.05, 0.45, cx, f2Y + 0.52, cz - 4.85, wallMat);
+    addBox(0.45, 1.05, 9.4, cx - 5.8, f2Y + 0.52, cz, wallMat);
+    addBox(0.45, 1.05, 9.4, cx + 5.8, f2Y + 0.52, cz, wallMat);
+    // Partial back roof canopy
+    addBox(0.45, 3.2, 0.45, cx - 5.4, f2Y + 1.6, cz - 4.4, steelMat);
+    addBox(0.45, 3.2, 0.45, cx + 5.4, f2Y + 1.6, cz - 4.4, steelMat);
+    addBox(12.8, 0.34, 5.2, cx, f2Y + 3.25, cz - 2.4, roofMatRef, true);
+    // Exterior ramp from ground to 2F balcony
+    addBox(2.6, 0.3, 3.2, cx - 7.1, f2Y - 0.15, cz + 4.2, steelMat, true);
+    addRampHelper(grpH, shootableObstacles, walkableSurfaces, disposables, woodMat, isSoftwareGl, {
+      wx: cx,
+      wy: 0,
+      wz: cz,
+      localX: -7.1,
+      localZ: 0.4,
+      width: 2.3,
+      length: 7.4,
+      yStart: 0,
+      yEnd: f2Y,
+      axis: 'z',
+    });
+  };
 
-  // Team Spawn Shields
-  addBox(8.5, 2.2, 1.2, -11, 1.1, 31, blueMat);
-  addBox(8.5, 2.2, 1.2, 11, 1.1, 31, blueMat);
-  addBox(8.5, 2.2, 1.2, -11, 1.1, -31, redMat);
-  addBox(8.5, 2.2, 1.2, 11, 1.1, -31, redMat);
+  // Helper: Sniper Watchtower inside Clash Squad!
+  const addCsTower = (cx: number, cz: number) => {
+    const grpT = new THREE.Group();
+    scene.add(grpT);
+    const deckY = 5.0;
+    for (const px of [-2.6, 2.6]) {
+      for (const pz of [-2.6, 2.6]) {
+        addBox(0.55, deckY + 3.0, 0.55, cx + px, (deckY + 3.0) / 2, cz + pz, steelMat);
+      }
+    }
+    addBox(6.4, 0.36, 6.4, cx, deckY - 0.18, cz, woodMat, true);
+    addBox(6.2, 1.0, 0.4, cx, deckY + 0.5, cz - 3.0, wallMat);
+    addBox(0.4, 1.0, 5.8, cx - 3.0, deckY + 0.5, cz, wallMat);
+    addBox(0.4, 1.0, 5.8, cx + 3.0, deckY + 0.5, cz, wallMat);
+    addBox(7.0, 0.32, 7.0, cx, deckY + 3.1, cz, roofMat, true);
+    addRampHelper(grpT, shootableObstacles, walkableSurfaces, disposables, woodMat, isSoftwareGl, {
+      wx: cx,
+      wy: 0,
+      wz: cz,
+      localX: 0,
+      localZ: 7.8,
+      width: 2.3,
+      length: 9.4,
+      yStart: deckY,
+      yEnd: 0,
+      axis: 'z',
+    });
+  };
 
-  // Central Climbable 2-Story Sniper Platform (Clock Tower style!)
+  // Massive Perimeter Walls (240m x 320m arena!)
+  addBox(CS_ARENA_HALF_W * 2 + 2, 7.5, 2.0, 0, 3.75, -CS_ARENA_HALF_L, wallMat);
+  addBox(CS_ARENA_HALF_W * 2 + 2, 7.5, 2.0, 0, 3.75, CS_ARENA_HALF_L, wallMat);
+  addBox(2.0, 7.5, CS_ARENA_HALF_L * 2, -CS_ARENA_HALF_W, 3.75, 0, wallMat);
+  addBox(2.0, 7.5, CS_ARENA_HALF_L * 2, CS_ARENA_HALF_W, 3.75, 0, wallMat);
+
+  // Team Spawn Shields (Blue +Z, Red -Z)
+  addBox(14, 2.5, 1.5, -28, 1.25, 114, blueMat);
+  addBox(14, 2.5, 1.5, 28, 1.25, 114, blueMat);
+  addBox(14, 2.5, 1.5, 0, 2.5, 118, blueMat);
+  addBox(14, 2.5, 1.5, -28, 1.25, -114, redMat);
+  addBox(14, 2.5, 1.5, 28, 1.25, -114, redMat);
+  addBox(14, 2.5, 1.5, 0, 2.5, -118, redMat);
+
+  // Central Climbable 2-Story Sniper Clock Tower Platform
   const grp = new THREE.Group();
   scene.add(grp);
-  const deckY = 3.4;
-  // Support pillars
-  for (const px of [-5.5, 5.5]) {
-    for (const pz of [-5.5, 5.5]) {
-      addBox(0.8, deckY, 0.8, px, deckY / 2, pz, steelMat);
+  const deckY = 4.0;
+  for (const px of [-9, 9]) {
+    for (const pz of [-9, 9]) {
+      addBox(1.0, deckY, 1.0, px, deckY / 2, pz, steelMat);
     }
   }
-  addBox(12.2, 0.4, 12.2, 0, deckY - 0.2, 0, wallMat, true);
-  // Side parapet walls (peek cover!)
-  addBox(0.45, 1.0, 11.6, -5.85, deckY + 0.5, 0, wallMat);
-  addBox(0.45, 1.0, 11.6, 5.85, deckY + 0.5, 0, wallMat);
-  // Center crate on sniper deck
-  addBox(2.2, 1.2, 1.6, 0, deckY + 0.6, 0, woodMat, true);
-  // Overhead steel pergola frame
-  addBox(13.2, 0.35, 3.6, 0, deckY + 3.4, 0, roofMat, true);
-
-  // Dual symmetric ramps from Blue (+Z) and Red (-Z) up onto the central deck
+  addBox(20.0, 0.45, 20.0, 0, deckY - 0.22, 0, wallMat, true);
+  addBox(0.5, 1.1, 19.0, -9.6, deckY + 0.55, 0, wallMat);
+  addBox(0.5, 1.1, 19.0, 9.6, deckY + 0.55, 0, wallMat);
+  addBox(3.4, 1.4, 2.4, 0, deckY + 0.7, 0, woodMat, true);
+  addBox(21.0, 0.38, 6.2, 0, deckY + 3.8, 0, roofMat, true);
   addRampHelper(grp, shootableObstacles, walkableSurfaces, disposables, woodMat, isSoftwareGl, {
     wx: 0,
     wy: 0,
     wz: 0,
     localX: 0,
-    localZ: 9.8,
-    width: 3.4,
-    length: 7.6,
+    localZ: 14.5,
+    width: 4.4,
+    length: 10.5,
     yStart: deckY,
     yEnd: 0,
     axis: 'z',
@@ -3497,26 +4673,65 @@ export function createClashSquadArena(
     wy: 0,
     wz: 0,
     localX: 0,
-    localZ: -9.8,
-    width: 3.4,
-    length: 7.6,
+    localZ: -14.5,
+    width: 4.4,
+    length: 10.5,
     yStart: 0,
     yEnd: deckY,
     axis: 'z',
   });
 
-  // Side Container Alleys (walkable tops!)
-  addBox(3.4, 3.0, 10.5, -21, 1.5, 0, blueMat, true);
-  addBox(3.4, 3.0, 10.5, 21, 1.5, 0, redMat, true);
-  addBox(2.2, 1.6, 2.2, -13, 0.8, 17, woodMat, true);
-  addBox(2.2, 1.6, 2.2, 13, 0.8, 17, woodMat, true);
-  addBox(2.2, 1.6, 2.2, -13, 0.8, -17, woodMat, true);
-  addBox(2.2, 1.6, 2.2, 13, 0.8, -17, woodMat, true);
-  addBox(5.2, 1.6, 1.2, -29, 0.8, 16, sandMat);
-  addBox(5.2, 1.6, 1.2, 29, 0.8, -16, sandMat);
+  // 12 Enterable 2-Story Tactical Houses for Hiding, Flanks & Ambush across 380x500m!
+  addCsHouse(-48, 0, roofMat);
+  addCsHouse(48, 0, roofMat);
+  addCsHouse(-44, 58, blueMat);
+  addCsHouse(44, 58, blueMat);
+  addCsHouse(-44, -58, redMat);
+  addCsHouse(44, -58, redMat);
+  addCsHouse(-98, 42, roofMat);
+  addCsHouse(98, -42, roofMat);
+  addCsHouse(-124, 118, blueMat);
+  addCsHouse(124, 118, blueMat);
+  addCsHouse(-124, -118, redMat);
+  addCsHouse(124, -118, redMat);
+
+  // 6 Sniper Watchtowers on outer corners/mid flanks
+  addCsTower(-88, -56);
+  addCsTower(88, 56);
+  addCsTower(0, 82);
+  addCsTower(0, -82);
+  addCsTower(-142, 0);
+  addCsTower(142, 0);
+
+  // Container Alleys, Stacked Crates & Mid Bunker Cover
+  const csContainers: Array<[number, number, number, number, number, THREE.Material]> = [
+    [-76, 0, 4.2, 3.2, 14, blueMat],
+    [76, 0, 4.2, 3.2, 14, redMat],
+    [-26, 28, 8.5, 3.0, 3.4, sandMat],
+    [26, 28, 8.5, 3.0, 3.4, blueMat],
+    [-26, -28, 8.5, 3.0, 3.4, redMat],
+    [26, -28, 8.5, 3.0, 3.4, sandMat],
+    [-68, 88, 9.0, 3.0, 3.6, blueMat],
+    [68, 88, 9.0, 3.0, 3.6, sandMat],
+    [-68, -88, 9.0, 3.0, 3.6, redMat],
+    [68, -88, 9.0, 3.0, 3.6, sandMat],
+    [-98, 102, 5.5, 3.0, 12.0, sandMat],
+    [98, -102, 5.5, 3.0, 12.0, sandMat],
+    [-34, 96, 3.4, 2.0, 3.4, woodMat],
+    [34, 96, 3.4, 2.0, 3.4, woodMat],
+    [-34, -96, 3.4, 2.0, 3.4, woodMat],
+    [34, -96, 3.4, 2.0, 3.4, woodMat],
+    [-16, 46, 6.2, 1.8, 1.4, wallMat],
+    [16, -46, 6.2, 1.8, 1.4, wallMat],
+    [-95, -8, 1.6, 2.2, 12, wallMat],
+    [95, 8, 1.6, 2.2, 12, wallMat],
+  ];
+  for (const [cx, cz, cw, ch, cd, cmat] of csContainers) {
+    addBox(cw, ch, cd, cx, ch / 2, cz, cmat, true);
+  }
 
   // Glowing Buy-Phase Barriers (just like Free Fire Clash Squad!)
-  const barrierGeo = new THREE.PlaneGeometry(CS_ARENA_HALF_W * 2, 5.2);
+  const barrierGeo = new THREE.PlaneGeometry(CS_ARENA_HALF_W * 2, 6.5);
   const barrierBlueMat = new THREE.MeshBasicMaterial({
     color: 0x0ea5e9,
     transparent: true,
@@ -3532,37 +4747,37 @@ export function createClashSquadArena(
     depthWrite: false,
   });
   const barrierBlue = new THREE.Mesh(barrierGeo, barrierBlueMat);
-  barrierBlue.position.set(0, 2.6, 24);
+  barrierBlue.position.set(0, 3.25, 148);
   barrierBlue.visible = false;
   scene.add(barrierBlue);
 
   const barrierRed = new THREE.Mesh(barrierGeo, barrierRedMat);
-  barrierRed.position.set(0, 2.6, -24);
+  barrierRed.position.set(0, 3.25, -148);
   barrierRed.visible = false;
   scene.add(barrierRed);
   disposables.push(barrierGeo, barrierBlueMat, barrierRedMat);
 
   // Team Floor Painted Strips
   const stripeBlue = new THREE.Mesh(
-    new THREE.PlaneGeometry(CS_ARENA_HALF_W * 1.9, 10),
+    new THREE.PlaneGeometry(CS_ARENA_HALF_W * 1.9, 18),
     new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.16 })
   );
   stripeBlue.rotation.x = -Math.PI / 2;
-  stripeBlue.position.set(0, 0.02, 41);
+  stripeBlue.position.set(0, 0.02, 204);
   scene.add(stripeBlue);
   disposables.push(stripeBlue.geometry, stripeBlue.material);
 
   const stripeRed = new THREE.Mesh(
-    new THREE.PlaneGeometry(CS_ARENA_HALF_W * 1.9, 10),
+    new THREE.PlaneGeometry(CS_ARENA_HALF_W * 1.9, 18),
     new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.16 })
   );
   stripeRed.rotation.x = -Math.PI / 2;
-  stripeRed.position.set(0, 0.02, -41);
+  stripeRed.position.set(0, 0.02, -204);
   scene.add(stripeRed);
   disposables.push(stripeRed.geometry, stripeRed.material);
 
   // Zone Ring Mesh
-  const zoneGeo = new THREE.CylinderGeometry(1, 1, 30, 40, 1, true);
+  const zoneGeo = new THREE.CylinderGeometry(1, 1, 48, 40, 1, true);
   const zoneMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
@@ -3571,12 +4786,12 @@ export function createClashSquadArena(
     depthWrite: false,
   });
   const zoneMesh = new THREE.Mesh(zoneGeo, zoneMat);
-  zoneMesh.position.y = 14;
+  zoneMesh.position.y = 22;
   scene.add(zoneMesh);
   disposables.push(zoneGeo, zoneMat);
 
   const oceanMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(420, 420),
+    new THREE.PlaneGeometry(2200, 2200),
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
   );
   oceanMesh.rotation.x = -Math.PI / 2;
@@ -3698,12 +4913,18 @@ export function createLoneWolfArena(
   scene.add(t1, t2);
   disposables.push(neonMat, trimGeo);
 
-  // Iconic Lone Wolf duel layout: mirrored side containers, central peek crate, elevated side ramp boxes
-  addBox(3.0, 2.6, 8.2, -10.5, 1.3, 0, orangeMat, true);
-  addBox(3.0, 2.6, 8.2, 10.5, 1.3, 0, orangeMat, true);
-  addBox(3.6, 1.7, 2.2, 0, 0.85, 0, woodMat, true);
-  addBox(2.2, 1.5, 2.2, -6.2, 0.75, 12, woodMat, true);
-  addBox(2.2, 1.5, 2.2, 6.2, 0.75, -12, woodMat, true);
+  // Expanded Lone Wolf cover layout: sniper flank houses, side containers & peek walls
+  addBox(4.0, 2.8, 12.0, -24, 1.4, 0, orangeMat, true);
+  addBox(4.0, 2.8, 12.0, 24, 1.4, 0, orangeMat, true);
+  addBox(12.0, 5.2, 10.0, -44, 2.6, 36, orangeMat, true);
+  addBox(12.0, 5.2, 10.0, 44, 2.6, 36, orangeMat, true);
+  addBox(12.0, 5.2, 10.0, -44, 2.6, -36, wallMat, true);
+  addBox(12.0, 5.2, 10.0, 44, 2.6, -36, wallMat, true);
+  addBox(6.0, 2.0, 3.0, 0, 1.0, 0, woodMat, true);
+  addBox(4.0, 1.8, 4.0, -18, 0.9, 26, woodMat, true);
+  addBox(4.0, 1.8, 4.0, 18, 0.9, -26, woodMat, true);
+  addBox(16.0, 2.2, 2.0, 0, 1.1, 44, wallMat, true);
+  addBox(16.0, 2.2, 2.0, 0, 1.1, -44, wallMat, true);
 
   // Small walkable sniper ramps up to the side orange containers
   const grp = new THREE.Group();
@@ -3712,11 +4933,11 @@ export function createLoneWolfArena(
     wx: 0,
     wy: 0,
     wz: 0,
-    localX: -10.5,
-    localZ: 7.4,
-    width: 2.2,
-    length: 6.4,
-    yStart: 2.6,
+    localX: -24,
+    localZ: 10.5,
+    width: 3.2,
+    length: 8.5,
+    yStart: 2.8,
     yEnd: 0,
     axis: 'z',
   });
@@ -3724,17 +4945,17 @@ export function createLoneWolfArena(
     wx: 0,
     wy: 0,
     wz: 0,
-    localX: 10.5,
-    localZ: -7.4,
-    width: 2.2,
-    length: 6.4,
+    localX: 24,
+    localZ: -10.5,
+    width: 3.2,
+    length: 8.5,
     yStart: 0,
-    yEnd: 2.6,
+    yEnd: 2.8,
     axis: 'z',
   });
 
   // Weapon-pick phase barriers
-  const bGeo = new THREE.PlaneGeometry(LW_ARENA_HALF_W * 2, 4.4);
+  const bGeo = new THREE.PlaneGeometry(LW_ARENA_HALF_W * 2, 5.4);
   const bBlueMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
@@ -3750,11 +4971,11 @@ export function createLoneWolfArena(
     depthWrite: false,
   });
   const barrierBlue = new THREE.Mesh(bGeo, bBlueMat);
-  barrierBlue.position.set(0, 2.2, 14);
+  barrierBlue.position.set(0, 2.7, 56);
   barrierBlue.visible = false;
   scene.add(barrierBlue);
   const barrierRed = new THREE.Mesh(bGeo, bRedMat);
-  barrierRed.position.set(0, 2.2, -14);
+  barrierRed.position.set(0, 2.7, -56);
   barrierRed.visible = false;
   scene.add(barrierRed);
   disposables.push(bGeo, bBlueMat, bRedMat);
@@ -3799,10 +5020,10 @@ export function createLoneWolfArena(
 
 export function getTeamSpawnPoint(team: TeamSide, slotIndex: number, mode: GameMode = 'cs'): { x: number; z: number; yaw: number } {
   if (mode === 'lw') {
-    return team === 'blue' ? { x: 0, z: 21, yaw: Math.PI } : { x: 0, z: -21, yaw: 0 };
+    return team === 'blue' ? { x: 0, z: 82, yaw: Math.PI } : { x: 0, z: -82, yaw: 0 };
   }
-  const xs = [-10, -3.5, 3.5, 10];
+  const xs = [-48, -16, 16, 48];
   const x = xs[slotIndex % xs.length];
-  if (team === 'blue') return { x, z: 40, yaw: Math.PI };
-  return { x, z: -40, yaw: 0 };
+  if (team === 'blue') return { x, z: 202, yaw: Math.PI };
+  return { x, z: -202, yaw: 0 };
 }

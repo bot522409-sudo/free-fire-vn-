@@ -2,24 +2,33 @@ import {
   BookOpen,
   Check,
   Coins,
+  Copy,
   Cpu,
   Crown,
   Dices,
   Film,
   Gem,
   Gift,
+  HeartPulse,
   Lock,
   LogIn,
   LogOut,
+  Music,
+  Pencil,
   Play,
+  RefreshCw,
   Search,
   Send,
+  Settings,
   Shield,
   ShieldCheck,
   Shirt,
   Sliders,
+  Sparkles,
+  Swords,
   Trophy,
   User,
+  UserCheck,
   UserMinus,
   UserPlus,
   Users,
@@ -27,7 +36,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SoundEngine } from '../game/audio';
 import { CHARACTER_SKINS, GLOO_SKINS, WEAPON_SKINS } from '../game/skins';
 import {
@@ -37,6 +46,7 @@ import {
   CareerStats,
   CharacterSkinId,
   DifficultyLevel,
+  EmoteStyleId,
   FriendEntry,
   FriendRequestEntry,
   GameMode,
@@ -51,6 +61,7 @@ import {
   OnlinePlayerSummary,
   PlayerInventory,
   RANK_TIERS,
+  RoomSummary,
   WEAPONS,
   WeaponId,
   WeaponSkinId,
@@ -59,11 +70,22 @@ import { BeginnerGuideModal } from './BeginnerGuideModal';
 import { Lobby3DPreview } from './Lobby3DPreview';
 import { MyAccountModal } from './MyAccountModal';
 import { SensitivityPanel } from './SensitivityPanel';
+import {
+  EMOTE_STYLE_OPTIONS,
+  HEAL_EFFECT_OPTIONS,
+  KILL_EFFECT_OPTIONS,
+  SettingsCategory,
+  SettingsModal,
+} from './SettingsModal';
 import { TacticsPanel } from './TacticsPanel';
 
 interface LobbyScreenProps {
   authToken: string | null;
   authUser: AuthUser | null;
+  guestDisplayName?: string;
+  onRenameDisplayName?: (name: string) => Promise<string | null>;
+  adminPlayAsNormal?: boolean;
+  onToggleAdminNormalMode?: () => void;
   stats: CareerStats;
   settings: GameSettings;
   inventory: PlayerInventory;
@@ -71,7 +93,7 @@ interface LobbyScreenProps {
   lwHumans?: number;
   roomCode: string;
   onChangeRoomCode: (code: string) => void;
-  onJoinRoom: (mode: GameMode, roomCode: string) => void;
+  onJoinRoom: (mode: GameMode, roomCode: string, noBots?: boolean) => void;
   sound: SoundEngine;
   onUpdateSettings: (next: GameSettings) => void;
   onUpdateInventory: (next: PlayerInventory) => void;
@@ -120,6 +142,10 @@ const PRESET_CONFIGS: Record<GraphicsPreset, GraphicsSettings> = {
 export function LobbyScreen({
   authToken,
   authUser,
+  guestDisplayName = 'Chiến Binh',
+  onRenameDisplayName,
+  adminPlayAsNormal = false,
+  onToggleAdminNormalMode,
   stats,
   settings,
   inventory,
@@ -143,9 +169,35 @@ export function LobbyScreen({
   const [imgFailed, setImgFailed] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [showMyAccount, setShowMyAccount] = useState(false);
-  const [lobbyTab, setLobbyTab] = useState<'play' | 'tactics' | 'armory' | 'friends' | 'rank' | 'graphics'>('play');
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsCategory>('basic');
+  const [previewEmote, setPreviewEmote] = useState<EmoteStyleId | null>(null);
+  const emoteTimerRef = useRef<number | null>(null);
+  const triggerEmotePreview = (emote: EmoteStyleId) => {
+    setPreviewEmote(emote);
+    if (emoteTimerRef.current) window.clearTimeout(emoteTimerRef.current);
+    emoteTimerRef.current = window.setTimeout(() => setPreviewEmote(null), 4500);
+  };
+  useEffect(() => {
+    return () => {
+      if (emoteTimerRef.current) window.clearTimeout(emoteTimerRef.current);
+    };
+  }, []);
+  const openSettingsModal = (tab: SettingsCategory = 'basic') => {
+    setSettingsInitialTab(tab);
+    setShowSettings(true);
+  };
+  const [lobbyTab, setLobbyTab] = useState<'play' | 'rooms' | 'tactics' | 'armory' | 'friends' | 'rank' | 'graphics'>('play');
   const [rankFilter, setRankFilter] = useState<'all' | 'br' | 'cs' | 'lw'>('all');
-  const isInfinite = Boolean(authUser?.isInfinite || authUser?.isAdmin);
+  const effectiveIsAdmin = Boolean(authUser?.isAdmin && !adminPlayAsNormal);
+  const isInfinite = Boolean((authUser?.isInfinite || authUser?.isAdmin) && !adminPlayAsNormal);
+  const currentDisplayName = authUser?.displayName || guestDisplayName || 'Chiến Binh';
+  const [editingLobbyName, setEditingLobbyName] = useState(false);
+  const [lobbyNameDraft, setLobbyNameDraft] = useState(currentDisplayName);
+  const [lobbyNameSaving, setLobbyNameSaving] = useState(false);
+  const [lobbyNameMsg, setLobbyNameMsg] = useState<string | null>(null);
+  const [lobbyNameErr, setLobbyNameErr] = useState<string | null>(null);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loadingRank, setLoadingRank] = useState(false);
   const [armorySubTab, setArmorySubTab] = useState<'weapons' | 'characters' | 'gloo'>('weapons');
@@ -164,6 +216,48 @@ export function LobbyScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<OnlinePlayerSummary[]>([]);
   const [friendNotice, setFriendNotice] = useState<string | null>(null);
+  const [openRooms, setOpenRooms] = useState<RoomSummary[]>([]);
+  const [roomBusy, setRoomBusy] = useState(false);
+  const [roomNotice, setRoomNotice] = useState<string | null>(null);
+  const [copiedRoom, setCopiedRoom] = useState(false);
+
+  const loadRooms = async () => {
+    try {
+      const res = await fetch('/api/rooms');
+      if (!res.ok) return;
+      const data = await res.json();
+      setOpenRooms(Array.isArray(data.rooms) ? data.rooms : []);
+    } catch {
+      // ignore transient network errors
+    }
+  };
+
+  useEffect(() => {
+    if (lobbyTab !== 'play' && lobbyTab !== 'rooms' && lobbyTab !== 'friends') return;
+    loadRooms();
+    const timer = window.setInterval(loadRooms, 4000);
+    return () => clearInterval(timer);
+  }, [lobbyTab]);
+
+  const handleSaveLobbyName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRenameDisplayName) return;
+    setLobbyNameErr(null);
+    setLobbyNameMsg(null);
+    setLobbyNameSaving(true);
+    try {
+      const err = await onRenameDisplayName(lobbyNameDraft);
+      if (err) {
+        setLobbyNameErr(err);
+        return;
+      }
+      setEditingLobbyName(false);
+      setLobbyNameMsg('Đã đổi tên thành công!');
+      window.setTimeout(() => setLobbyNameMsg(null), 2600);
+    } finally {
+      setLobbyNameSaving(false);
+    }
+  };
 
   const loadFriendsData = async () => {
     if (!authToken) {
@@ -287,9 +381,87 @@ export function LobbyScreen({
     }).catch(() => {});
   };
 
-  const generateRandomRoomCode = () => {
-    const code = `FZ${Math.floor(1000 + Math.random() * 8999)}`;
-    onChangeRoomCode(code);
+  const handleCreateRoom = async () => {
+    if (roomBusy) return;
+    setRoomBusy(true);
+    setRoomNotice(null);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const cleanCustom = roomCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      const generatedCode = cleanCustom.length >= 3 ? cleanCustom : `LW${Math.floor(1000 + Math.random() * 9000)}`;
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: 'lw',
+          noBots: true,
+          roomCode: generatedCode,
+          hostName: currentDisplayName,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.room?.roomCode) {
+        setRoomNotice(data?.error || 'Không thể tạo phòng lúc này.');
+        return;
+      }
+      const created = data.room as RoomSummary;
+      onChangeRoomCode(created.roomCode);
+      setRoomNotice(`Đã tạo phòng Độc Lang 1v1 #${created.roomCode} · 100% Online · 0 BOT!`);
+      await loadRooms();
+    } catch {
+      setRoomNotice('Lỗi kết nối khi tạo phòng Online.');
+    } finally {
+      setRoomBusy(false);
+    }
+  };
+
+  const handleCopyRoomCode = async (code: string) => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedRoom(true);
+      window.setTimeout(() => setCopiedRoom(false), 1800);
+    } catch {
+      setRoomNotice(`Mã phòng của bạn: #${code}`);
+    }
+  };
+
+  const handleStartOrJoinRoom = async (explicitCode?: string) => {
+    const raw = typeof explicitCode === 'string' ? explicitCode : roomCode;
+    const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    if (!clean) {
+      onStartMatch();
+      return;
+    }
+    setRoomBusy(true);
+    setRoomNotice(null);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(clean)}`);
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.room?.roomCode) {
+          onJoinRoom('lw', data.room.roomCode, true);
+          return;
+        }
+      }
+      // If room does not exist yet on server, register it as 100% Online 0-BOT Lone Wolf and enter
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      await fetch('/api/rooms', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: 'lw',
+          noBots: true,
+          roomCode: clean,
+          hostName: currentDisplayName,
+        }),
+      }).catch(() => {});
+      onJoinRoom('lw', clean, true);
+    } finally {
+      setRoomBusy(false);
+    }
   };
 
   const modeLabel = (m?: GameMode | 'lobby') =>
@@ -537,11 +709,12 @@ export function LobbyScreen({
         <nav className="flex items-center gap-4 text-sm font-medium overflow-x-auto">
           {[
             { id: 'play', label: 'Sảnh Chính' },
+            { id: 'rooms', label: `Tạo Phòng${openRooms.length > 0 ? ` (${openRooms.length})` : ''}` },
             { id: 'tactics', label: 'Chiến Thuật' },
             { id: 'armory', label: `Kho Skin (${WEAPON_SKIN_LIST.length}×${CHAR_SKIN_LIST.length}×${GLOO_SKIN_LIST.length})` },
             { id: 'friends', label: `Bạn Bè${friendRequests.some((r) => r.direction === 'in') ? ` (${friendRequests.filter((r) => r.direction === 'in').length})` : ''}` },
             { id: 'rank', label: 'Xếp Hạng' },
-            { id: 'graphics', label: 'Đồ Họa & FPS' },
+            { id: 'graphics', label: 'Hiệu Ứng' },
           ].map((item) => (
             <button
               key={item.id}
@@ -625,25 +798,63 @@ export function LobbyScreen({
           )}
 
           {authUser?.isAdmin && (
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              title="Khu Quản Trị (bot522409@gmail.com)"
-              className="flex items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/25 whitespace-nowrap shrink-0"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Khu Quản Trị</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onToggleAdminNormalMode}
+                title={
+                  adminPlayAsNormal
+                    ? 'Đang ở Chế độ Người Thường (không bất tử, không headshot tự động). Bấm để bật lại quyền Admin.'
+                    : 'Đang bật quyền Admin. Bấm để chuyển sang Chế độ Người Thường.'
+                }
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  adminPlayAsNormal
+                    ? 'border-sky-400/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+                    : 'border-amber-400/60 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+                }`}
+              >
+                {adminPlayAsNormal ? (
+                  <>
+                    <UserCheck className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Chế độ Thường</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Admin: BẬT</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                title="Khu Quản Trị (bot522409@gmail.com)"
+                className="flex items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/25 whitespace-nowrap shrink-0"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Khu Quản Trị</span>
+              </button>
+            </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => openSettingsModal('basic')}
+            title="Cài đặt Free Fire (Cơ bản, Độ nhạy, Điều khiển, Đồ họa, Hiệu ứng)"
+            className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/25 whitespace-nowrap shrink-0"
+          >
+            <Settings className="h-3.5 w-3.5" />
+            <span>Cài Đặt</span>
+          </button>
 
           <button
             type="button"
             onClick={() => setShowGuide(true)}
             title="Hướng dẫn người mới chơi"
-            className="flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/12 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/22 whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-zinc-900/90 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 whitespace-nowrap shrink-0"
           >
-            <BookOpen className="h-3.5 w-3.5" />
-            <span>Hướng dẫn</span>
+            <BookOpen className="h-3.5 w-3.5 text-amber-400" />
+            <span className="hidden md:inline">Hướng dẫn</span>
           </button>
 
           {onReplayIntro && (
@@ -717,7 +928,7 @@ export function LobbyScreen({
                   type="button"
                   onClick={() => {
                     handleDismissInvite(inv.id);
-                    onJoinRoom(inv.mode, inv.roomCode);
+                    onJoinRoom('lw', inv.roomCode, true);
                   }}
                   className="flex-1 rounded-lg bg-amber-500 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-400"
                 >
@@ -740,31 +951,116 @@ export function LobbyScreen({
       <main className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-stretch gap-8 px-6 py-6 lg:grid-cols-12 lg:px-10">
         {/* Left Column: Live 3D Character & Gun Turntable */}
         <section className="relative flex flex-col justify-between rounded-2xl border border-white/10 bg-zinc-950/65 p-5 lg:col-span-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="text-xs font-semibold text-amber-400">
-                {CHARACTER_SKINS[activeCharSkin].name}
-              </div>
-              <div className="mt-0.5 text-xs text-zinc-400">
-                {selectedWeapon.name} · {activeSkinDef.name}
-                {activeSkinDef.damageBonusPct > 0 && (
-                  <span className="ml-1.5 text-emerald-400">
-                    (+{activeSkinDef.damageBonusPct}% Sát thương)
-                  </span>
-                )}
-              </div>
-            </div>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-zinc-900/80 px-3 py-2">
+              {!editingLobbyName ? (
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-400/35 bg-amber-500/15 text-amber-300">
+                    <User className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-bold text-white">{currentDisplayName}</span>
+                      {authUser?.isAdmin && !adminPlayAsNormal && (
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
+                          ADMIN
+                        </span>
+                      )}
+                      {authUser?.isAdmin && adminPlayAsNormal && (
+                        <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-black text-sky-300">
+                          THƯỜNG
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-zinc-400">
+                      {lobbyNameMsg ? (
+                        <span className="font-semibold text-emerald-400">{lobbyNameMsg}</span>
+                      ) : (
+                        'Tên hiển thị trong trận'
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleSaveLobbyName} className="flex flex-1 flex-wrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={lobbyNameDraft}
+                    maxLength={22}
+                    autoFocus
+                    onChange={(e) => setLobbyNameDraft(e.target.value)}
+                    placeholder="Nhập tên mới (2–22 ký tự)"
+                    className="min-w-[120px] flex-1 rounded-lg border border-amber-400/60 bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={lobbyNameSaving}
+                    className="rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-black text-zinc-950 hover:bg-amber-400 disabled:opacity-60"
+                  >
+                    {lobbyNameSaving ? '...' : 'Lưu'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingLobbyName(false);
+                      setLobbyNameErr(null);
+                      setLobbyNameDraft(currentDisplayName);
+                    }}
+                    className="rounded-lg border border-white/15 bg-zinc-800 px-2 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-zinc-700"
+                  >
+                    Hủy
+                  </button>
+                </form>
+              )}
 
-            <div className="text-right font-mono-nums text-[11px] text-zinc-400">
-              <div>
-                {settings.graphics.preset === 'ultra'
-                  ? 'Ultra 3D'
-                  : settings.graphics.preset === 'high'
-                  ? 'Đồ họa Cao'
-                  : 'FPS Tối Đa'}
+              {!editingLobbyName && onRenameDisplayName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLobbyNameDraft(currentDisplayName);
+                    setLobbyNameErr(null);
+                    setLobbyNameMsg(null);
+                    setEditingLobbyName(true);
+                  }}
+                  className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>Đổi tên</span>
+                </button>
+              )}
+            </div>
+            {lobbyNameErr && (
+              <div className="rounded-lg border border-red-500/35 bg-red-500/15 px-2.5 py-1 text-[11px] text-red-200">
+                {lobbyNameErr}
               </div>
-              <div className="text-emerald-400">
-                {settings.graphics.targetFps === 0 ? 'Max FPS' : `${settings.graphics.targetFps} FPS`}
+            )}
+
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-xs font-semibold text-amber-400">
+                  {CHARACTER_SKINS[activeCharSkin].name}
+                </div>
+                <div className="mt-0.5 text-xs text-zinc-400">
+                  {selectedWeapon.name} · {activeSkinDef.name}
+                  {activeSkinDef.damageBonusPct > 0 && (
+                    <span className="ml-1.5 text-emerald-400">
+                      (+{activeSkinDef.damageBonusPct}% Sát thương)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="text-right font-mono-nums text-[11px] text-zinc-400">
+                <div>
+                  {settings.graphics.preset === 'ultra'
+                    ? 'Ultra 3D'
+                    : settings.graphics.preset === 'high'
+                    ? 'Đồ họa Cao'
+                    : 'FPS Tối Đa'}
+                </div>
+                <div className="text-emerald-400">
+                  {settings.graphics.targetFps === 0 ? 'Max FPS' : `${settings.graphics.targetFps} FPS`}
+                </div>
               </div>
             </div>
           </div>
@@ -775,6 +1071,7 @@ export function LobbyScreen({
               weaponId={activeWeaponId}
               weaponSkin={activeWeaponSkin}
               graphics={settings.graphics}
+              previewEmote={previewEmote}
             />
           </div>
 
@@ -800,7 +1097,8 @@ export function LobbyScreen({
               <div className="flex gap-1.5 overflow-x-auto pb-1">
                 {CHAR_SKIN_LIST.map((cId) => {
                   const def = CHARACTER_SKINS[cId];
-                  const unlocked = isInfinite || inventory.unlockedCharacters.includes(cId);
+                  const lockedAdmin = Boolean(def.adminOnly && !isInfinite);
+                  const unlocked = !lockedAdmin && (isInfinite || inventory.unlockedCharacters.includes(cId));
                   const equipped = activeCharSkin === cId;
                   return (
                     <button
@@ -815,7 +1113,7 @@ export function LobbyScreen({
                           setArmorySubTab('characters');
                         }
                       }}
-                      title={`${def.name}${unlocked ? '' : ' (Chưa mở khóa)'}`}
+                      title={`${def.name}${lockedAdmin ? ' (Độc quyền Admin)' : unlocked ? '' : ' (Chưa mở khóa)'}`}
                       className={`group flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                         equipped
                           ? 'border-amber-400 bg-amber-500/20 text-white'
@@ -1147,50 +1445,37 @@ export function LobbyScreen({
                 compact
               />
 
-              {/* Custom Private Online Room Code */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-zinc-900/85 px-3.5 py-2.5 text-xs">
-                <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-sky-400" />
-                  <span className="font-semibold text-zinc-200">Mã phòng chơi cùng bạn bè:</span>
+              {/* Clean shortcut to dedicated 100% Online · 0 BOT Room Zone */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-400/35 bg-gradient-to-r from-orange-500/12 via-zinc-900/90 to-amber-500/12 px-4 py-3 text-xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-orange-400/40 bg-orange-500/20 text-orange-300">
+                    <Swords className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="font-bold text-white">
+                      Khu Tạo Phòng Độc Lang 1v1 · 100% Online · 0 BOT
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      Tạo phòng hoặc nhập đúng mã phòng để đấu người thật ({openRooms.length} phòng đang mở)
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={roomCode}
-                    maxLength={8}
-                    onChange={(e) =>
-                      onChangeRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))
-                    }
-                    placeholder="Để trống = Ghép chung"
-                    className="w-40 rounded-lg border border-white/15 bg-zinc-950 px-2.5 py-1.5 font-mono-nums text-xs font-bold text-amber-300 placeholder:font-normal placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={generateRandomRoomCode}
-                    title="Tạo mã phòng ngẫu nhiên"
-                    className="flex items-center gap-1 rounded-lg border border-white/15 bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200 hover:bg-zinc-700"
-                  >
-                    <Dices className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Tạo</span>
-                  </button>
-                  {roomCode && (
-                    <button
-                      type="button"
-                      onClick={() => onChangeRoomCode('')}
-                      className="text-zinc-400 hover:text-white"
-                      title="Xóa mã phòng"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setLobbyTab('rooms')}
+                  className="flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-2 text-xs font-black text-zinc-950 transition-colors hover:bg-orange-400 whitespace-nowrap"
+                >
+                  <Swords className="h-3.5 w-3.5" />
+                  <span>Mở Khu Tạo Phòng</span>
+                </button>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
                 <button
                   type="button"
-                  onClick={onStartMatch}
-                  className={`font-display flex items-center justify-center gap-3 rounded-xl px-8 py-4 text-lg font-bold tracking-wide text-zinc-950 shadow-lg transition-transform duration-150 active:scale-[0.98] whitespace-nowrap shrink-0 ${
+                  disabled={roomBusy}
+                  onClick={() => handleStartOrJoinRoom()}
+                  className={`font-display flex items-center justify-center gap-3 rounded-xl px-8 py-4 text-lg font-bold tracking-wide text-zinc-950 shadow-lg transition-transform duration-150 active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-70 ${
                     settings.mode === 'lw'
                       ? 'bg-orange-400 shadow-orange-500/20 hover:bg-orange-300'
                       : settings.mode === 'cs'
@@ -1205,7 +1490,6 @@ export function LobbyScreen({
                       : settings.mode === 'cs'
                       ? 'VÀO TỬ CHIẾN 4v4'
                       : 'BẮT ĐẦU SINH TỒN'}
-                    {roomCode ? ` #${roomCode}` : ''}
                   </span>
                 </button>
 
@@ -1239,9 +1523,226 @@ export function LobbyScreen({
             </div>
           )}
 
+          {lobbyTab === 'rooms' && (
+            <div className="flex h-full flex-col gap-4 rounded-2xl border border-orange-400/25 bg-zinc-900/92 p-5">
+              {/* Header Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-orange-400/40 bg-orange-500/20 text-orange-300">
+                    <Swords className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-lg font-black text-white">
+                      Khu Tạo Phòng Độc Lang 1v1
+                    </h2>
+                    <p className="text-xs text-zinc-400">
+                      100% Online · <strong className="text-emerald-300">KHÔNG CÓ BOT</strong> · Nhập đúng mã phòng là vào đấu ngay!
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-bold">
+                  <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-emerald-300">
+                    0 BOT
+                  </span>
+                  <span className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1 text-zinc-200">
+                    <Users className="h-3.5 w-3.5 text-sky-400" />
+                    <span className="font-mono-nums">{onlineCount} online</span>
+                  </span>
+                </div>
+              </div>
+
+              {/* Create & Join Side-by-Side Cards */}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                {/* Create Room Card */}
+                <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-400/30 bg-zinc-950/75 p-4">
+                  <div>
+                    <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+                      Tạo Phòng Mới (Độc Lang 1v1)
+                    </div>
+                    <p className="mt-1 text-[11px] text-zinc-400">
+                      Để trống để hệ thống tự tạo mã ngẫu nhiên, hoặc tự đặt mã riêng dễ nhớ (3–8 ký tự).
+                    </p>
+                    <input
+                      type="text"
+                      value={roomCode}
+                      maxLength={8}
+                      onChange={(e) =>
+                        onChangeRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))
+                      }
+                      placeholder="Mã phòng tự chọn (vd: LW8899)"
+                      className="mt-3 w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2.5 font-mono-nums text-sm font-black tracking-widest text-amber-300 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={roomBusy}
+                      onClick={handleCreateRoom}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-zinc-950 transition-colors hover:bg-amber-400 disabled:opacity-60"
+                    >
+                      <Dices className="h-4 w-4" />
+                      <span>{roomBusy ? 'Đang tạo...' : 'Tạo Phòng Độc Lang'}</span>
+                    </button>
+                    {roomCode && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyRoomCode(roomCode)}
+                        className="flex items-center gap-1 rounded-xl border border-white/15 bg-zinc-800 px-3 py-2.5 text-xs font-bold text-white hover:bg-zinc-700"
+                      >
+                        {copiedRoom ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                        <span>{copiedRoom ? 'Đã chép' : 'Chép'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {roomCode && (
+                    <button
+                      type="button"
+                      disabled={roomBusy}
+                      onClick={() => handleStartOrJoinRoom(roomCode)}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/20 py-2 text-xs font-black text-emerald-200 hover:bg-emerald-500/30 disabled:opacity-60"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>VÀO PHÒNG #{roomCode} NGAY</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Join by Exact Code Card */}
+                <div className="flex flex-col justify-between gap-3 rounded-2xl border border-sky-400/30 bg-zinc-950/75 p-4">
+                  <div>
+                    <div className="text-xs font-black uppercase tracking-wider text-sky-300">
+                      Vào Bằng Mã Phòng
+                    </div>
+                    <p className="mt-1 text-[11px] text-zinc-400">
+                      Nhập chính xác mã phòng từ bạn bè để vào ngay trận Độc Lang 1v1 trực tuyến (không bot).
+                    </p>
+                    <input
+                      type="text"
+                      value={joinCodeInput}
+                      maxLength={8}
+                      onChange={(e) =>
+                        setJoinCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && joinCodeInput.trim().length >= 3) {
+                          void handleStartOrJoinRoom(joinCodeInput);
+                        }
+                      }}
+                      placeholder="NHẬP MÃ PHÒNG..."
+                      className="mt-3 w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2.5 font-mono-nums text-base font-black tracking-[0.2em] text-sky-300 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={roomBusy || joinCodeInput.trim().length < 3}
+                    onClick={() => handleStartOrJoinRoom(joinCodeInput)}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 py-2.5 text-xs font-black text-zinc-950 transition-colors hover:bg-sky-400 disabled:opacity-45"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    <span>VÀO PHÒNG NGAY</span>
+                  </button>
+                  <div className="text-[11px] text-zinc-400">
+                    Khi cả 2 người cùng vào, ván đấu Độc Lang tự reset về Hiệp 1 công bằng.
+                  </div>
+                </div>
+              </div>
+
+              {roomNotice && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3.5 py-2 text-xs text-emerald-200">
+                  <span>{roomNotice}</span>
+                  {roomCode && (
+                    <button
+                      type="button"
+                      onClick={() => handleStartOrJoinRoom(roomCode)}
+                      className="rounded-lg bg-emerald-500 px-3 py-1 text-[11px] font-black text-zinc-950 hover:bg-emerald-400"
+                    >
+                      Vào ngay
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Live Open Rooms Grid */}
+              <div className="flex flex-1 flex-col gap-2.5 overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/60 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black uppercase tracking-wider text-zinc-200">
+                    Phòng Đang Mở ({openRooms.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadRooms}
+                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Làm mới</span>
+                  </button>
+                </div>
+
+                {openRooms.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-white/15 py-10 text-center text-xs text-zinc-400">
+                    <Swords className="mb-2 h-7 w-7 text-zinc-600" />
+                    <div>Chưa có phòng Độc Lang nào đang mở.</div>
+                    <div className="mt-1 text-[11px] text-zinc-500">
+                      Hãy bấm <strong className="text-amber-300">Tạo Phòng Độc Lang</strong> rồi gửi mã cho bạn bè cùng vào!
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid max-h-60 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
+                    {openRooms.map((r) => {
+                      const isFull = r.playerCount >= 2;
+                      return (
+                        <div
+                          key={r.roomCode}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-zinc-900/90 px-3.5 py-2.5 transition-colors hover:border-orange-400/40"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono-nums text-sm font-black text-amber-300">
+                                #{r.roomCode}
+                              </span>
+                              <span className="rounded bg-orange-500/20 px-1.5 py-0.5 text-[10px] font-bold text-orange-300">
+                                Độc Lang
+                              </span>
+                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                                0 BOT
+                              </span>
+                            </div>
+                            <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                              Chủ phòng: <strong className="text-zinc-200">{r.hostName}</strong> ·{' '}
+                              <span className="font-mono-nums">{r.playerCount}/2</span> người
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyRoomCode(r.roomCode)}
+                              title="Sao chép mã phòng"
+                              className="rounded-lg border border-white/15 bg-zinc-800 p-2 text-zinc-300 hover:bg-zinc-700 hover:text-white"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isFull}
+                              onClick={() => onJoinRoom('lw', r.roomCode, true)}
+                              className="rounded-lg bg-sky-500 px-3 py-2 text-[11px] font-black text-zinc-950 hover:bg-sky-400 disabled:bg-zinc-700 disabled:text-zinc-400"
+                            >
+                              {isFull ? 'Đầy' : 'Vào Đấu'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {lobbyTab === 'tactics' && (
             <TacticsPanel
               loadout={settings.tactical}
+              isAdmin={effectiveIsAdmin}
               onChangeLoadout={(tactical) => onUpdateSettings({ ...settings, tactical })}
               onStartMatch={onStartMatch}
             />
@@ -1262,6 +1763,96 @@ export function LobbyScreen({
                   <Users className="h-3.5 w-3.5" />
                   {onlineCount} online
                 </span>
+              </div>
+
+              {/* Live Server Rooms Panel (accessible to everyone including Guests) */}
+              <div className="space-y-2 rounded-xl border border-sky-500/25 bg-sky-950/20 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-sky-200">
+                    Tạo & Tham Gia Phòng Online ({openRooms.length} phòng đang mở)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={roomCode}
+                      maxLength={8}
+                      onChange={(e) =>
+                        onChangeRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))
+                      }
+                      placeholder="Mã phòng (vd: FZ1234)"
+                      className="w-36 rounded-lg border border-white/15 bg-zinc-950 px-2.5 py-1.5 font-mono-nums text-xs font-bold text-amber-300 placeholder:font-normal placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={roomBusy}
+                      onClick={handleCreateRoom}
+                      className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-zinc-950 hover:bg-amber-400 disabled:opacity-60"
+                    >
+                      <Dices className="h-3.5 w-3.5" />
+                      <span>Tạo phòng</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={roomBusy}
+                      onClick={() => handleStartOrJoinRoom()}
+                      className="rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+                    >
+                      Vào phòng
+                    </button>
+                    <button
+                      type="button"
+                      onClick={loadRooms}
+                      title="Làm mới danh sách phòng"
+                      className="rounded-lg border border-white/15 bg-zinc-800 p-1.5 text-zinc-300 hover:bg-zinc-700"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                {roomNotice && <div className="text-[11px] text-emerald-300">{roomNotice}</div>}
+                {openRooms.length === 0 ? (
+                  <div className="rounded-lg border border-white/10 bg-zinc-950/60 px-3 py-2 text-[11px] text-zinc-400">
+                    Chưa có phòng riêng nào đang mở. Bấm <strong>Tạo phòng</strong> để mở phòng và gửi mã cho bạn bè!
+                  </div>
+                ) : (
+                  <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                    {openRooms.map((r) => (
+                      <div
+                        key={r.roomCode}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-zinc-950/85 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-bold text-amber-300">
+                            <span>#{r.roomCode}</span>
+                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                              {modeLabel(r.mode)}
+                            </span>
+                          </div>
+                          <div className="truncate text-[11px] text-zinc-400">
+                            Chủ phòng: {r.hostName} · {r.playerCount}/{r.maxPlayers} người
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyRoomCode(r.roomCode)}
+                            className="rounded bg-zinc-800 p-1.5 text-zinc-300 hover:bg-zinc-700"
+                            title="Sao chép mã phòng"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onJoinRoom('lw', r.roomCode, true)}
+                            className="rounded bg-sky-500 px-2.5 py-1 text-[11px] font-bold text-zinc-950 hover:bg-sky-400"
+                          >
+                            Vào
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {!authUser ? (
@@ -1810,7 +2401,12 @@ export function LobbyScreen({
                           <p className="mt-2 text-[11px] text-zinc-400">{skin.description}</p>
 
                           <div className="mt-3 flex items-center gap-2">
-                            {unlocked ? (
+                            {skin.adminOnly && !isInfinite ? (
+                              <span className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-purple-500/40 bg-purple-950/60 py-1.5 text-xs font-bold text-purple-200">
+                                <Lock className="h-3.5 w-3.5" />
+                                <span>Độc quyền Admin</span>
+                              </span>
+                            ) : unlocked ? (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1899,7 +2495,12 @@ export function LobbyScreen({
                         <p className="mt-2 text-[11px] text-zinc-400">{c.description}</p>
 
                         <div className="mt-3 flex items-center gap-2">
-                          {unlocked ? (
+                          {c.adminOnly && !isInfinite ? (
+                            <span className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/60 py-1.5 text-xs font-bold text-cyan-200">
+                              <Lock className="h-3.5 w-3.5" />
+                              <span>Độc quyền Admin</span>
+                            </span>
+                          ) : unlocked ? (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -2023,196 +2624,156 @@ export function LobbyScreen({
           )}
 
           {lobbyTab === 'graphics' && (
-            <div className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-zinc-900/90 p-6">
-              <div className="space-y-5">
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+            <div className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-zinc-900/90 p-5">
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                   <div>
                     <h2 className="font-display text-lg font-bold text-white">
-                      Cấu Hình Đồ Họa 3D & FPS Cao
+                      Hiệu Ứng Hạ Gục, Hồi Máu & Ăn Mừng
                     </h2>
                     <p className="text-xs text-zinc-400">
-                      Tối ưu cho màn hình 60Hz–144Hz hoặc máy cấu hình mạnh
+                      Chọn hiệu ứng riêng — bấm điệu nhảy để xem ngay trên nhân vật 3D bên trái
                     </p>
                   </div>
-                  <Cpu className="h-5 w-5 text-emerald-400" />
+                  <button
+                    type="button"
+                    onClick={() => openSettingsModal('sensitivity')}
+                    className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    <span>Mở Cài Đặt Đầy Đủ</span>
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {[
-                    {
-                      id: 'fps_max' as const,
-                      title: 'Mượt (Max FPS)',
-                      desc: 'Tắt bóng đổ nặng, ưu tiên FPS tối đa.',
-                    },
-                    {
-                      id: 'high' as const,
-                      title: 'Cao (120 FPS)',
-                      desc: 'Bóng đổ sắc nét 1024px, độ phân giải 1.5x.',
-                    },
-                    {
-                      id: 'ultra' as const,
-                      title: 'Siêu Nét (Ultra)',
-                      desc: 'Bóng 2048px PCFSoft, ánh sáng nổ súng & 2x Retina.',
-                    },
-                  ].map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => applyPreset(item.id)}
-                      className={`rounded-xl border p-3.5 text-left transition-colors ${
-                        settings.graphics.preset === item.id
-                          ? 'border-emerald-400 bg-emerald-500/15 text-white'
-                          : 'border-white/10 bg-zinc-950/80 text-zinc-300 hover:border-white/25'
-                      }`}
-                    >
-                      <div className="font-display text-sm font-bold">{item.title}</div>
-                      <div className="mt-1 text-[11px] text-zinc-400">{item.desc}</div>
-                    </button>
-                  ))}
+                {/* Kill Effects */}
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Hiệu ứng hạ gục (Kill Effect)</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                    {KILL_EFFECT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, killEffect: opt.id })}
+                        className={`rounded-xl border p-2.5 text-left transition-colors ${
+                          (settings.killEffect ?? 'dragon_burst') === opt.id
+                            ? 'border-amber-400 bg-amber-500/15 text-white'
+                            : 'border-white/10 bg-zinc-950/80 text-zinc-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: opt.swatch, boxShadow: `0 0 8px ${opt.swatch}` }}
+                          />
+                          <span className="text-[11px] font-bold leading-tight">{opt.label}</span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="space-y-3.5 rounded-xl border border-white/10 bg-zinc-950/80 p-4 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium text-zinc-300">Giới hạn FPS</span>
-                    <div className="flex gap-1.5">
-                      {([60, 120, 0] as const).map((fps) => (
-                        <button
-                          key={fps}
-                          type="button"
-                          onClick={() =>
-                            onUpdateSettings({
-                              ...settings,
-                              graphics: { ...settings.graphics, targetFps: fps },
-                            })
-                          }
-                          className={`rounded-md px-3 py-1.5 font-mono-nums font-bold ${
-                            settings.graphics.targetFps === fps
-                              ? 'bg-amber-500 text-zinc-950'
-                              : 'bg-zinc-900 text-zinc-400 hover:text-white'
-                          }`}
-                        >
-                          {fps === 0 ? 'Không giới hạn' : `${fps} FPS`}
-                        </button>
-                      ))}
-                    </div>
+                {/* Heal Effects */}
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                    <HeartPulse className="h-3.5 w-3.5" />
+                    <span>Hiệu ứng hồi máu (Heal Aura)</span>
                   </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium text-zinc-300">Độ phân giải Render</span>
-                    <div className="flex gap-1.5">
-                      {([1, 1.5, 2] as const).map((scale) => (
-                        <button
-                          key={scale}
-                          type="button"
-                          onClick={() =>
-                            onUpdateSettings({
-                              ...settings,
-                              graphics: { ...settings.graphics, renderScale: scale },
-                            })
-                          }
-                          className={`rounded-md px-3 py-1.5 font-mono-nums font-bold ${
-                            settings.graphics.renderScale === scale
-                              ? 'bg-amber-500 text-zinc-950'
-                              : 'bg-zinc-900 text-zinc-400 hover:text-white'
-                          }`}
-                        >
-                          {scale}x
-                        </button>
-                      ))}
-                    </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {HEAL_EFFECT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, healEffect: opt.id })}
+                        className={`rounded-xl border p-2.5 text-left transition-colors ${
+                          (settings.healEffect ?? 'alok_dj') === opt.id
+                            ? 'border-emerald-400 bg-emerald-500/15 text-white'
+                            : 'border-white/10 bg-zinc-950/80 text-zinc-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: opt.swatch, boxShadow: `0 0 8px ${opt.swatch}` }}
+                          />
+                          <span className="text-[11px] font-bold leading-tight">{opt.label}</span>
+                        </div>
+                        <div className="mt-1 text-[10px] text-zinc-400">{opt.desc}</div>
+                      </button>
+                    ))}
                   </div>
+                </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium text-zinc-300">Chất lượng bóng đổ 3D</span>
-                    <div className="flex gap-1.5">
-                      {(
-                        [
-                          { id: 'off', label: 'Tắt' },
-                          { id: 'medium', label: 'Trung bình' },
-                          { id: 'ultra', label: 'Siêu nét' },
-                        ] as const
-                      ).map((sh) => (
-                        <button
-                          key={sh.id}
-                          type="button"
-                          onClick={() =>
-                            onUpdateSettings({
-                              ...settings,
-                              graphics: { ...settings.graphics, shadows: sh.id },
-                            })
-                          }
-                          className={`rounded-md px-3 py-1.5 font-bold ${
-                            settings.graphics.shadows === sh.id
-                              ? 'bg-amber-500 text-zinc-950'
-                              : 'bg-zinc-900 text-zinc-400 hover:text-white'
-                          }`}
-                        >
-                          {sh.label}
-                        </button>
-                      ))}
-                    </div>
+                {/* Celebration Emotes */}
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-sky-300">
+                    <span className="flex items-center gap-1.5">
+                      <Music className="h-3.5 w-3.5" />
+                      <span>Điệu nhảy ăn mừng (Phím V trong trận)</span>
+                    </span>
+                    {previewEmote && (
+                      <span className="text-[10px] text-emerald-300">Đang nhảy thử 3D...</span>
+                    )}
                   </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-zinc-300">Hiển thị bộ đếm FPS khi đấu</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          ...settings,
-                          graphics: {
-                            ...settings.graphics,
-                            showFps: !settings.graphics.showFps,
-                          },
-                        })
-                      }
-                      className={`rounded-md px-3 py-1.5 font-bold ${
-                        settings.graphics.showFps
-                          ? 'bg-emerald-500 text-zinc-950'
-                          : 'bg-zinc-900 text-zinc-400'
-                      }`}
-                    >
-                      {settings.graphics.showFps ? 'Đang bật' : 'Đang tắt'}
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-zinc-300">Ánh sáng chớp nòng súng (Dynamic Light)</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          ...settings,
-                          graphics: {
-                            ...settings.graphics,
-                            dynamicMuzzleLight: !settings.graphics.dynamicMuzzleLight,
-                          },
-                        })
-                      }
-                      className={`rounded-md px-3 py-1.5 font-bold ${
-                        settings.graphics.dynamicMuzzleLight
-                          ? 'bg-emerald-500 text-zinc-950'
-                          : 'bg-zinc-900 text-zinc-400'
-                      }`}
-                    >
-                      {settings.graphics.dynamicMuzzleLight ? 'Đang bật' : 'Đang tắt'}
-                    </button>
-                  </div>
-
-                  <div className="border-t border-white/10 pt-3">
-                    <SensitivityPanel
-                      settings={settings}
-                      onUpdateSettings={onUpdateSettings}
-                    />
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {EMOTE_STYLE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          onUpdateSettings({ ...settings, emoteStyle: opt.id });
+                          triggerEmotePreview(opt.id);
+                        }}
+                        className={`rounded-xl border p-2.5 text-left transition-colors ${
+                          (settings.emoteStyle ?? 'dj_drop') === opt.id
+                            ? 'border-sky-400 bg-sky-500/15 text-white'
+                            : 'border-white/10 bg-zinc-950/80 text-zinc-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: opt.swatch, boxShadow: `0 0 8px ${opt.swatch}` }}
+                          />
+                          <span className="text-[11px] font-bold leading-tight">{opt.label}</span>
+                        </div>
+                        <div className="mt-1 text-[10px] text-sky-300">Bấm để xem thử 3D</div>
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => openSettingsModal('sensitivity')}
+                    className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-1.5 font-semibold text-zinc-200 hover:border-amber-400/60"
+                  >
+                    Độ nhạy & AWM
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openSettingsModal('graphics')}
+                    className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-1.5 font-semibold text-zinc-200 hover:border-emerald-400/60"
+                  >
+                    Đồ họa & FPS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openSettingsModal('controls')}
+                    className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-1.5 font-semibold text-zinc-200 hover:border-sky-400/60"
+                  >
+                    Điều khiển
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={onStartMatch}
-                  className="font-display flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-bold text-zinc-950 hover:bg-amber-400"
+                  className="font-display flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-bold text-zinc-950 hover:bg-amber-400"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>VÀO TRẬN NGAY</span>
@@ -2253,6 +2814,19 @@ export function LobbyScreen({
           }}
           onLogout={onLogout}
           onClose={() => setShowMyAccount(false)}
+        />
+      )}
+      {showSettings && (
+        <SettingsModal
+          open={showSettings}
+          initialTab={settingsInitialTab}
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          onApplyPreset={applyPreset}
+          onPreviewEmote={(emote) => {
+            triggerEmotePreview(emote);
+          }}
+          onClose={() => setShowSettings(false)}
         />
       )}
     </div>

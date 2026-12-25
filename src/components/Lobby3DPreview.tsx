@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createContactShadowTexture } from '../game/textures';
-import { CharacterSkinId, GraphicsSettings, WeaponId, WeaponSkinId } from '../game/types';
+import { CharacterSkinId, EmoteStyleId, GraphicsSettings, WeaponId, WeaponSkinId } from '../game/types';
 import { createSoldierModel, SoldierRig } from '../game/world';
 
 interface Lobby3DPreviewProps {
@@ -11,6 +11,7 @@ interface Lobby3DPreviewProps {
   weaponId: WeaponId;
   weaponSkin: WeaponSkinId;
   graphics: GraphicsSettings;
+  previewEmote?: EmoteStyleId | null;
 }
 
 export function Lobby3DPreview({
@@ -18,6 +19,7 @@ export function Lobby3DPreview({
   weaponId,
   weaponSkin,
   graphics,
+  previewEmote = null,
 }: Lobby3DPreviewProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rigRef = useRef<SoldierRig | null>(null);
@@ -25,6 +27,8 @@ export function Lobby3DPreview({
   const isSoftRef = useRef(false);
   const skinRef = useRef<CharacterSkinId>(characterSkin);
   skinRef.current = characterSkin;
+  const emoteRef = useRef<EmoteStyleId | null>(previewEmote);
+  emoteRef.current = previewEmote;
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -49,9 +53,9 @@ export function Lobby3DPreview({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, graphics.renderScale));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, Math.min(graphics.renderScale, 1.5)));
     renderer.shadowMap.enabled = !isSoftwareGl && graphics.shadows !== 'off';
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     rendererRef.current = renderer;
 
     const w = mount.clientWidth || 480;
@@ -64,7 +68,7 @@ export function Lobby3DPreview({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 40);
-    camera.position.set(0.45, 1.24, 3.05);
+    camera.position.set(0.22, 1.16, 3.22);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -178,7 +182,9 @@ export function Lobby3DPreview({
         isAds: false,
         recoil: 0,
         timeSec,
-        lobbyPose: skinRef.current === 'street_panda',
+        lobbyPose: skinRef.current === 'street_panda' || skinRef.current === 'alok_admin',
+        emote: emoteRef.current,
+        emoteTime: timeSec,
       });
       controls.update();
       renderer.render(scene, camera);

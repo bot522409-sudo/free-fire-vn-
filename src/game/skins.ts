@@ -15,6 +15,7 @@ export interface WeaponSkinDef {
   tracerColor: number;
   damageBonusPct: number;
   auraStyle?: 'none' | 'flame' | 'ice' | 'gold' | 'lightning' | 'sakura' | 'void';
+  adminOnly?: boolean;
   previewHex: string;
   description: string;
 }
@@ -308,6 +309,26 @@ export const WEAPON_SKINS: Record<WeaponSkinId, WeaponSkinDef> = {
     previewHex: '#ff6b00',
     description: 'Siêu phẩm Thần Thoại rực cháy vàng cam tối thượng (+14% sát thương).',
   },
+  admin_sovereign: {
+    id: 'admin_sovereign',
+    name: 'Hắc Đế Vô Cực (ADMIN)',
+    rarity: 'Thần Thoại',
+    priceDiamonds: 0,
+    priceGold: 0,
+    bodyColor: 0x050508,
+    accentColor: 0x2e1065,
+    emissiveColor: 0x7c3aed,
+    emissiveIntensity: 1.95,
+    metalness: 1.0,
+    roughness: 0.06,
+    tracerColor: 0xa855f7,
+    damageBonusPct: 35,
+    auraStyle: 'void',
+    adminOnly: true,
+    previewHex: '#1e0a3c',
+    description:
+      'Độc quyền Admin: Vô hạn đạn ∞, xả liên tục mọi loại súng (kể cả AWM), bao phủ hào quang đen huyền ảo & tia điện bá khí khi chạy.',
+  },
 };
 
 export interface CharacterSkinDef {
@@ -333,8 +354,10 @@ export interface CharacterSkinDef {
     | 'spec_ops'
     | 'mech'
     | 'valkyrie'
-    | 'street_hair';
-  accessory?: 'none' | 'cape' | 'wings' | 'halo' | 'blades' | 'street';
+    | 'street_hair'
+    | 'alok_dj';
+  accessory?: 'none' | 'cape' | 'wings' | 'halo' | 'blades' | 'street' | 'dj_aura';
+  adminOnly?: boolean;
   previewHex: string;
   description: string;
 }
@@ -700,6 +723,23 @@ export const CHARACTER_SKINS: Record<CharacterSkinId, CharacterSkinDef> = {
     accessory: 'wings',
     previewHex: '#38bdf8',
     description: 'Sừng rồng băng giá và đôi cánh cực hàn tỏa sáng như kim cương giữa chiến trường.',
+  },
+  alok_admin: {
+    id: 'alok_admin',
+    name: 'DJ Alok Huyền Thoại (ADMIN)',
+    rarity: 'Thần Thoại',
+    priceDiamonds: 0,
+    priceGold: 0,
+    clothColor: 0x161922,
+    armorColor: 0xf4f6fa,
+    trimColor: 0xfbbf24,
+    visorColor: 0x00f0ff,
+    helmetStyle: 'alok_dj',
+    accessory: 'dj_aura',
+    adminOnly: true,
+    previewHex: '#00d9f5',
+    description:
+      'Độc quyền Admin: Phiên bản DJ Alok siêu chân thực — tóc tết dreadlock đính hạt vàng, kính râm aviator viền vàng, tai nghe LED DJ, áo khoác bomber trắng-đen & vòng sóng âm Drop the Beat phát sáng dưới chân.',
   },
 };
 

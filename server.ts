@@ -25,11 +25,13 @@ import type {
   FriendEntry,
   FriendRequestEntry,
   GameMode,
+  GameSettings,
   GlooSkinId,
   LeaderboardEntry,
   MatchInvite,
   OnlinePlayerSummary,
   PlayerInventory,
+  RoomSummary,
   TeamSide,
   WeaponId,
   WeaponSkinId,
@@ -45,7 +47,26 @@ if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) {
   throw new Error('Invalid store path configuration');
 }
 
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+function loadOrCreateSessionSecret(): string {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const secretFile = path.resolve(DATA_DIR, '.session-secret');
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (fs.existsSync(secretFile)) {
+      const existing = fs.readFileSync(secretFile, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
+const SESSION_SECRET = loadOrCreateSessionSecret();
 
 function getFirebaseProjectId(): string {
   try {
@@ -65,22 +86,35 @@ const FIREBASE_PROJECT_ID = getFirebaseProjectId();
 let cachedCerts: Record<string, string> = {};
 let certsExpiresAt = 0;
 
-async function getGoogleSecureTokenCerts(): Promise<Record<string, string>> {
-  if (Date.now() < certsExpiresAt && Object.keys(cachedCerts).length > 0) {
+async function getGoogleSecureTokenCerts(forceRefresh = false): Promise<Record<string, string>> {
+  if (!forceRefresh && Date.now() < certsExpiresAt && Object.keys(cachedCerts).length > 0) {
     return cachedCerts;
   }
-  const resp = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
-  );
-  if (!resp.ok) {
-    throw new Error('Không thể tải khóa xác thực Google.');
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const resp = await fetch(
+        'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+      );
+      if (!resp.ok) {
+        throw new Error(`Google cert HTTP ${resp.status}`);
+      }
+      const cacheControl = resp.headers.get('cache-control') || '';
+      const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+      const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+      cachedCerts = (await resp.json()) as Record<string, string>;
+      certsExpiresAt = Date.now() + Math.max(60, maxAgeSec) * 1000;
+      return cachedCerts;
+    } catch (err) {
+      lastErr = err;
+      await new Promise((r) => setTimeout(r, 250));
+    }
   }
-  const cacheControl = resp.headers.get('cache-control') || '';
-  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
-  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
-  cachedCerts = (await resp.json()) as Record<string, string>;
-  certsExpiresAt = Date.now() + Math.max(60, maxAgeSec) * 1000;
-  return cachedCerts;
+  // Keep using previously cached valid certs if Google's endpoint blipped briefly
+  if (Object.keys(cachedCerts).length > 0) {
+    return cachedCerts;
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Không thể tải khóa xác thực Google.');
 }
 
 interface VerifiedGoogleUser {
@@ -107,8 +141,13 @@ async function verifyFirebaseGoogleIdToken(idToken: string): Promise<VerifiedGoo
     throw new Error('Thuật toán token Google không hợp lệ.');
   }
 
-  const certs = await getGoogleSecureTokenCerts();
-  const certPem = certs[header.kid];
+  let certs = await getGoogleSecureTokenCerts(false);
+  let certPem = certs[header.kid];
+  if (!certPem) {
+    // Handle Google key rotation by forcing one fresh fetch
+    certs = await getGoogleSecureTokenCerts(true);
+    certPem = certs[header.kid];
+  }
   if (!certPem) {
     throw new Error('Không tìm thấy chứng chỉ ký Google phù hợp.');
   }
@@ -191,6 +230,7 @@ interface StoredUser {
   createdAt: number;
   inventory: PlayerInventory;
   stats: CareerStats;
+  settings?: GameSettings;
 }
 
 export type OrderStatus = 'awaiting_payment' | 'pending_review' | 'paid' | 'rejected';
@@ -258,9 +298,15 @@ function normalizeInventory(inv?: Partial<PlayerInventory>): PlayerInventory {
   const mergedEquipped = { ...base.equippedWeaponSkins };
   for (const wId of ALL_WEAPON_IDS) {
     const existingList = inv.unlockedWeaponSkins?.[wId];
-    mergedUnlocked[wId] = Array.isArray(existingList) && existingList.length > 0 ? existingList : ['default'];
+    const filteredList = Array.isArray(existingList)
+      ? existingList.filter((sId) => WEAPON_SKINS[sId] && !WEAPON_SKINS[sId].adminOnly)
+      : [];
+    mergedUnlocked[wId] = filteredList.length > 0 ? filteredList : ['default'];
     const existingEq = inv.equippedWeaponSkins?.[wId];
-    mergedEquipped[wId] = existingEq && WEAPON_SKINS[existingEq] ? existingEq : 'default';
+    mergedEquipped[wId] =
+      existingEq && WEAPON_SKINS[existingEq] && !WEAPON_SKINS[existingEq].adminOnly
+        ? existingEq
+        : 'default';
   }
   return {
     ...base,
@@ -275,12 +321,16 @@ function normalizeInventory(inv?: Partial<PlayerInventory>): PlayerInventory {
               'storm_trooper',
               'urban_runner',
               'desert_rebel',
-              ...inv.unlockedCharacters,
+              ...inv.unlockedCharacters.filter(
+                (cId) => CHARACTER_SKINS[cId] && !CHARACTER_SKINS[cId].adminOnly
+              ),
             ])
           )
         : ['street_panda', 'storm_trooper', 'urban_runner', 'desert_rebel'],
     equippedCharacter:
-      inv.equippedCharacter && CHARACTER_SKINS[inv.equippedCharacter]
+      inv.equippedCharacter &&
+      CHARACTER_SKINS[inv.equippedCharacter] &&
+      !CHARACTER_SKINS[inv.equippedCharacter].adminOnly
         ? inv.equippedCharacter
         : 'street_panda',
     unlockedGlooSkins:
@@ -429,6 +479,7 @@ function getEffectiveMerchantConfig(): MerchantConfig | null {
 const INFINITE_CURRENCY = 999999999;
 
 function getBestWeaponSkinId(): WeaponSkinId {
+  if (WEAPON_SKINS.admin_sovereign) return 'admin_sovereign';
   let best: WeaponSkinId = 'default';
   let bestDmg = -1;
   for (const [id, def] of Object.entries(WEAPON_SKINS)) {
@@ -453,6 +504,7 @@ function getBestGlooSkinId(): GlooSkinId {
 }
 
 function getBestCharacterSkinId(): CharacterSkinId {
+  if (CHARACTER_SKINS.alok_admin) return 'alok_admin';
   if (CHARACTER_SKINS.solar_sovereign) return 'solar_sovereign';
   let best: CharacterSkinId = 'storm_trooper';
   let bestPrice = -1;
@@ -512,6 +564,7 @@ function sanitizeUser(u: StoredUser) {
     isInfinite: admin,
     inventory: admin ? applyAdminInfiniteLoadout(u.inventory) : normalizeInventory(u.inventory),
     stats: getEffectiveStats(u),
+    settings: u.settings,
   };
 }
 
@@ -604,6 +657,7 @@ interface LiveClient {
   mode: GameMode;
   roomCode: string;
   userId?: string;
+  isAdmin?: boolean;
   name: string;
   team: TeamSide;
   characterSkin: CharacterSkinId;
@@ -621,12 +675,94 @@ interface LiveClient {
   moving: boolean;
 }
 
+interface ServerRoom {
+  roomCode: string;
+  mode: GameMode;
+  hostName: string;
+  hostUserId?: string;
+  createdAt: number;
+  lastActiveAt: number;
+  noBots?: boolean;
+}
+
 interface ServerInvite extends MatchInvite {
   toUserId: string;
 }
 
 const liveClients = new Map<string, LiveClient>();
+const activeRooms = new Map<string, ServerRoom>();
 let pendingInvites: ServerInvite[] = [];
+
+function getMaxPlayersForMode(mode: GameMode): number {
+  return mode === 'lw' ? 2 : mode === 'cs' ? 8 : 32;
+}
+
+function getRoomPlayerCount(mode: GameMode, roomCode: string): number {
+  let count = 0;
+  for (const c of liveClients.values()) {
+    if (c.ws.readyState === WebSocket.OPEN && c.mode === mode && c.roomCode === roomCode) {
+      count++;
+    }
+  }
+  return count;
+}
+
+function purgeExpiredRooms() {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  for (const [code, room] of activeRooms.entries()) {
+    const live = getRoomPlayerCount(room.mode, code);
+    if (live > 0) {
+      room.lastActiveAt = Date.now();
+    } else if (room.lastActiveAt < cutoff) {
+      activeRooms.delete(code);
+    }
+  }
+}
+
+function listOpenRooms(): RoomSummary[] {
+  purgeExpiredRooms();
+  const byCode = new Map<string, RoomSummary>();
+  for (const room of activeRooms.values()) {
+    byCode.set(room.roomCode, {
+      roomCode: room.roomCode,
+      mode: room.mode,
+      hostName: room.hostName,
+      hostUserId: room.hostUserId,
+      playerCount: getRoomPlayerCount(room.mode, room.roomCode),
+      maxPlayers: getMaxPlayersForMode(room.mode),
+      createdAt: room.createdAt,
+      noBots: Boolean(room.noBots ?? room.mode === 'lw'),
+    });
+  }
+  // Ensure any live player inside a private room also surfaces
+  for (const c of liveClients.values()) {
+    if (!c.roomCode || c.ws.readyState !== WebSocket.OPEN) continue;
+    if (!byCode.has(c.roomCode)) {
+      byCode.set(c.roomCode, {
+        roomCode: c.roomCode,
+        mode: c.mode,
+        hostName: c.name,
+        hostUserId: c.userId,
+        playerCount: getRoomPlayerCount(c.mode, c.roomCode),
+        maxPlayers: getMaxPlayersForMode(c.mode),
+        createdAt: Date.now(),
+        noBots: c.mode === 'lw',
+      });
+    }
+  }
+  return Array.from(byCode.values()).sort((a, b) => {
+    if (b.playerCount !== a.playerCount) return b.playerCount - a.playerCount;
+    return b.createdAt - a.createdAt;
+  });
+}
+
+function generateUniqueRoomCode(): string {
+  for (let i = 0; i < 16; i++) {
+    const candidate = `FZ${Math.floor(1000 + Math.random() * 9000)}`;
+    if (!activeRooms.has(candidate)) return candidate;
+  }
+  return `FZ${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+}
 
 function getFriendIds(userId: string): string[] {
   if (!Array.isArray(store.friends[userId])) store.friends[userId] = [];
@@ -753,6 +889,99 @@ async function startServer() {
   // 0. Live Presence & Real Player Ranking Leaderboard
   app.get('/api/presence', (_req, res) => {
     res.json(getPresenceSnapshot());
+  });
+
+  app.get('/api/rooms', (_req, res) => {
+    res.json({ rooms: listOpenRooms() });
+  });
+
+  app.get('/api/rooms/:code', (req, res) => {
+    purgeExpiredRooms();
+    const code = sanitizeRoomCode(req.params.code);
+    if (!code) {
+      res.status(400).json({ error: 'Mã phòng không hợp lệ.' });
+      return;
+    }
+    const found = listOpenRooms().find((r) => r.roomCode === code);
+    if (!found) {
+      res.status(404).json({ error: 'Không tìm thấy phòng này.' });
+      return;
+    }
+    res.json({ room: found });
+  });
+
+  app.post('/api/rooms', (req, res) => {
+    purgeExpiredRooms();
+    const rawMode = req.body?.mode;
+    const mode: GameMode = rawMode === 'cs' ? 'cs' : rawMode === 'br' ? 'br' : 'lw';
+    const noBots = req.body?.noBots !== false;
+    const requested = sanitizeRoomCode(req.body?.roomCode);
+    const roomCode = requested && requested.length >= 3 ? requested : generateUniqueRoomCode();
+    const authHeader = req.headers.authorization;
+    const token =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+    const authPayload = token ? verifyToken(token) : null;
+    const authUser = authPayload ? store.users[authPayload.sub] : undefined;
+    const rawHost =
+      authUser?.displayName ||
+      (typeof req.body?.hostName === 'string' ? req.body.hostName.trim().slice(0, 22) : '');
+    const hostName = rawHost || 'Chủ phòng';
+
+    const existing = activeRooms.get(roomCode);
+    const now = Date.now();
+    const room: ServerRoom = existing
+      ? {
+          ...existing,
+          mode: getRoomPlayerCount(existing.mode, roomCode) > 0 ? existing.mode : mode,
+          hostName: existing.hostName || hostName,
+          noBots: existing.noBots ?? noBots,
+          lastActiveAt: now,
+        }
+      : {
+          roomCode,
+          mode,
+          hostName,
+          hostUserId: authUser?.id,
+          createdAt: now,
+          lastActiveAt: now,
+          noBots,
+        };
+    activeRooms.set(roomCode, room);
+
+    res.json({
+      room: {
+        roomCode: room.roomCode,
+        mode: room.mode,
+        hostName: room.hostName,
+        hostUserId: room.hostUserId,
+        playerCount: getRoomPlayerCount(room.mode, room.roomCode),
+        maxPlayers: getMaxPlayersForMode(room.mode),
+        createdAt: room.createdAt,
+        noBots: Boolean(room.noBots ?? room.mode === 'lw'),
+      } satisfies RoomSummary,
+    });
+  });
+
+  app.delete('/api/rooms/:code', (req, res) => {
+    const code = sanitizeRoomCode(req.params.code);
+    if (!code) {
+      res.status(400).json({ error: 'Mã phòng không hợp lệ.' });
+      return;
+    }
+    const existing = activeRooms.get(code);
+    if (!existing) {
+      res.json({ ok: true });
+      return;
+    }
+    const live = getRoomPlayerCount(existing.mode, code);
+    if (live > 0) {
+      res.status(409).json({ error: 'Phòng đang có người chơi.' });
+      return;
+    }
+    activeRooms.delete(code);
+    res.json({ ok: true });
   });
 
   app.get('/api/leaderboard', (req, res) => {
@@ -1138,6 +1367,42 @@ async function startServer() {
     res.json({ token, adminToken: null, user: sanitizeUser(user) });
   });
 
+  // Update in-game display name (syncs into live matches, kill feeds & room host labels)
+  app.put('/api/user/profile', requireUser, (req: AuthedRequest, res) => {
+    const user = store.users[req.auth!.sub];
+    const rawName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
+    const cleanName = rawName.replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 22).trim();
+    if (cleanName.length < 2) {
+      res.status(400).json({ error: 'Tên nhân vật phải từ 2 đến 22 ký tự.' });
+      return;
+    }
+    user.displayName = cleanName;
+    for (const c of liveClients.values()) {
+      if (c.userId === user.id) c.name = cleanName;
+    }
+    for (const room of activeRooms.values()) {
+      if (room.hostUserId === user.id) room.hostName = cleanName;
+    }
+    saveStore();
+    res.json({ user: sanitizeUser(user) });
+  });
+
+  // Save player settings permanently to account so they are always remembered across reloads & logins
+  app.put('/api/user/settings', requireUser, (req: AuthedRequest, res) => {
+    const user = store.users[req.auth!.sub];
+    const incoming = req.body?.settings;
+    if (!incoming || typeof incoming !== 'object') {
+      res.status(400).json({ error: 'Cài đặt không hợp lệ.' });
+      return;
+    }
+    user.settings = {
+      ...(user.settings ?? {}),
+      ...incoming,
+    } as GameSettings;
+    saveStore();
+    res.json({ ok: true, settings: user.settings });
+  });
+
   // Set or update backup username & password (lets Google users log in even if Google is unavailable)
   app.post('/api/auth/credentials', requireUser, (req: AuthedRequest, res) => {
     const user = store.users[req.auth!.sub];
@@ -1281,6 +1546,7 @@ async function startServer() {
       res.json({ token, adminToken, user: sanitizeUser(user) });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Xác thực Google thất bại.';
+      console.warn('[auth/google] verify failed:', msg);
       res.status(401).json({ error: msg });
     }
   });
@@ -1437,6 +1703,12 @@ async function startServer() {
 
     const user = store.users[req.auth!.sub];
     const admin = isUserAdmin(user);
+    const skin = WEAPON_SKINS[skinId];
+    if (skin.adminOnly && !admin) {
+      res.status(403).json({ error: 'Skin Hắc Đế Vô Cực chỉ dành riêng cho tài khoản Admin.' });
+      return;
+    }
+
     user.inventory = admin ? applyAdminInfiniteLoadout(user.inventory) : normalizeInventory(user.inventory);
     const unlocked = user.inventory.unlockedWeaponSkins[weaponId] ?? ['default'];
     if (admin || unlocked.includes(skinId)) {
@@ -1448,7 +1720,6 @@ async function startServer() {
       return;
     }
 
-    const skin = WEAPON_SKINS[skinId];
     if (currency === 'diamonds') {
       if (user.inventory.diamonds < skin.priceDiamonds) {
         res.status(400).json({ error: 'Không đủ Kim Cương.' });
@@ -1488,6 +1759,10 @@ async function startServer() {
 
     const user = store.users[req.auth!.sub];
     const admin = isUserAdmin(user);
+    if (skin.adminOnly && !admin) {
+      res.status(403).json({ error: 'Skin DJ Alok Huyền Thoại chỉ dành riêng cho tài khoản Admin.' });
+      return;
+    }
     user.inventory = admin ? applyAdminInfiniteLoadout(user.inventory) : normalizeInventory(user.inventory);
     if (admin || user.inventory.unlockedCharacters.includes(skinId)) {
       if (!user.inventory.unlockedCharacters.includes(skinId)) user.inventory.unlockedCharacters.push(skinId);
@@ -2004,11 +2279,25 @@ async function startServer() {
       const type = typeof msg.type === 'string' ? msg.type : '';
 
       if (type === 'join') {
-        const mode: GameMode = msg.mode === 'cs' ? 'cs' : msg.mode === 'lw' ? 'lw' : 'br';
+        const requestedMode: GameMode = msg.mode === 'cs' ? 'cs' : msg.mode === 'lw' ? 'lw' : 'br';
         const roomCode = sanitizeRoomCode(msg.roomCode);
+        const existingRoom = roomCode ? activeRooms.get(roomCode) : undefined;
+        // Keep players joining the same room code locked to the room's canonical mode
+        const mode: GameMode = existingRoom ? existingRoom.mode : requestedMode;
         const rawName = typeof msg.name === 'string' ? msg.name.trim().slice(0, 20) : '';
+        const wsToken = typeof msg.token === 'string' ? msg.token.trim() : '';
+        const verified = wsToken ? verifyToken(wsToken) : null;
+        const verifiedUser = verified && store.users[verified.sub] ? store.users[verified.sub] : undefined;
         const userId =
-          typeof msg.userId === 'string' && store.users[msg.userId] ? msg.userId : undefined;
+          verifiedUser?.id ||
+          (typeof msg.userId === 'string' && store.users[msg.userId] ? msg.userId : undefined);
+        const isAdminVerified = Boolean(
+          verified &&
+            verified.emailVerified &&
+            verified.email?.toLowerCase() === ADMIN_EMAIL &&
+            verifiedUser &&
+            isUserAdmin(verifiedUser)
+        );
         const charSkin =
           typeof msg.characterSkin === 'string' &&
           CHARACTER_SKINS[msg.characterSkin as CharacterSkinId]
@@ -2034,6 +2323,7 @@ async function startServer() {
           liveClients.delete(peerId);
         }
 
+        const displayName = rawName || verifiedUser?.displayName || `Khach_${peerId.slice(-4).toUpperCase()}`;
         const team: TeamSide = mode === 'cs' || mode === 'lw' ? pickBalancedCsTeam(mode, roomCode) : 'red';
         joinedClient = {
           peerId,
@@ -2041,7 +2331,8 @@ async function startServer() {
           mode,
           roomCode,
           userId,
-          name: rawName || `Khach_${peerId.slice(-4).toUpperCase()}`,
+          isAdmin: isAdminVerified,
+          name: displayName,
           team,
           characterSkin: charSkin,
           weaponId,
@@ -2058,6 +2349,22 @@ async function startServer() {
           moving: false,
         };
         liveClients.set(peerId, joinedClient);
+
+        if (roomCode) {
+          const now = Date.now();
+          if (existingRoom) {
+            existingRoom.lastActiveAt = now;
+          } else {
+            activeRooms.set(roomCode, {
+              roomCode,
+              mode,
+              hostName: displayName,
+              hostUserId: userId,
+              createdAt: now,
+              lastActiveAt: now,
+            });
+          }
+        }
 
         const peers = Array.from(liveClients.values())
           .filter((c) => c.mode === mode && c.roomCode === roomCode && c.peerId !== peerId)
@@ -2090,12 +2397,12 @@ async function startServer() {
           const n = Number(v);
           return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
         };
-        joinedClient.x = num(msg.x, joinedClient.x, -400, 400);
+        joinedClient.x = num(msg.x, joinedClient.x, -2100, 2100);
         joinedClient.y = num(msg.y, joinedClient.y, -20, 120);
-        joinedClient.z = num(msg.z, joinedClient.z, -400, 400);
+        joinedClient.z = num(msg.z, joinedClient.z, -2100, 2100);
         joinedClient.yaw = num(msg.yaw, joinedClient.yaw, -100, 100);
         joinedClient.pitch = num(msg.pitch, joinedClient.pitch, -2, 2);
-        joinedClient.hp = num(msg.hp, joinedClient.hp, 0, 200);
+        joinedClient.hp = num(msg.hp, joinedClient.hp, 0, 225);
         joinedClient.alive = Boolean(msg.alive);
         joinedClient.isCrouching = Boolean(msg.isCrouching);
         joinedClient.isAds = Boolean(msg.isAds);
@@ -2219,6 +2526,30 @@ async function startServer() {
           weaponName,
           headshot,
         });
+        return;
+      }
+
+      if (type === 'wipe_room') {
+        // Strictly Admin-only (verified Google JWT on join)
+        if (!joinedClient.isAdmin) return;
+        for (const c of liveClients.values()) {
+          if (
+            c.mode === joinedClient.mode &&
+            c.roomCode === joinedClient.roomCode &&
+            c.peerId !== peerId &&
+            c.ws.readyState === WebSocket.OPEN
+          ) {
+            // Skip teammates in CS/LW
+            if ((joinedClient.mode === 'cs' || joinedClient.mode === 'lw') && c.team === joinedClient.team) {
+              continue;
+            }
+            sendJson(c.ws, {
+              type: 'admin_wipe',
+              killerPeerId: peerId,
+              killerName: joinedClient.name,
+            });
+          }
+        }
         return;
       }
     });

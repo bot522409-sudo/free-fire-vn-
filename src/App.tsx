@@ -16,9 +16,11 @@ import {
   AuthUser,
   CareerStats,
   DEFAULT_CAREER_STATS,
+  DEFAULT_FF_SENSITIVITY,
   DEFAULT_GRAPHICS,
   DEFAULT_INVENTORY,
   DEFAULT_SETTINGS,
+  DEFAULT_TACTICAL_LOADOUT,
   FloatingDamage,
   GameMode,
   GameSettings,
@@ -29,6 +31,9 @@ import { signOutFirebase } from './lib/firebase';
 
 const STORAGE_STATS_KEY = 'firezone_career_stats_v1';
 const STORAGE_SETTINGS_KEY = 'firezone_settings_v2';
+const STORAGE_SETTINGS_USER_PREFIX = 'firezone_settings_user_';
+const STORAGE_GUEST_NAME_KEY = 'firezone_guest_name_v1';
+const STORAGE_ADMIN_NORMAL_KEY = 'firezone_admin_normal_mode_v1';
 
 // Guest / Trial mode ALWAYS starts with 0 diamonds and 0 gold and default skins only
 const GUEST_TRIAL_INVENTORY: PlayerInventory = {
@@ -55,6 +60,20 @@ function loadStats(): CareerStats {
   }
 }
 
+function mergeSettings(raw: Partial<GameSettings> | null | undefined, base: GameSettings = DEFAULT_SETTINGS): GameSettings {
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    ...base,
+    ...raw,
+    graphics: { ...base.graphics, ...DEFAULT_GRAPHICS, ...(raw.graphics ?? {}) },
+    ffSensitivity: { ...DEFAULT_FF_SENSITIVITY, ...(base.ffSensitivity ?? {}), ...(raw.ffSensitivity ?? {}) },
+    tactical: {
+      active: raw.tactical?.active ?? base.tactical?.active ?? DEFAULT_TACTICAL_LOADOUT.active,
+      passives: raw.tactical?.passives ?? base.tactical?.passives ?? DEFAULT_TACTICAL_LOADOUT.passives,
+    },
+  };
+}
+
 function loadSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
@@ -65,14 +84,26 @@ function loadSettings(): GameSettings {
         window.innerWidth < 1024;
       return { ...DEFAULT_SETTINGS, touchControls: isTouch };
     }
-    const parsed = JSON.parse(raw);
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      graphics: { ...DEFAULT_GRAPHICS, ...(parsed.graphics ?? {}) },
-    };
+    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    return mergeSettings(parsed, DEFAULT_SETTINGS);
   } catch {
     return DEFAULT_SETTINGS;
+  }
+}
+
+function loadGuestName(): string {
+  try {
+    return localStorage.getItem(STORAGE_GUEST_NAME_KEY)?.trim() || 'Chiến Binh';
+  } catch {
+    return 'Chiến Binh';
+  }
+}
+
+function loadAdminNormalMode(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_ADMIN_NORMAL_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 
@@ -88,10 +119,13 @@ export default function App() {
 
   const [guestStats, setGuestStats] = useState<CareerStats>(loadStats);
   const [guestInventory, setGuestInventory] = useState<PlayerInventory>(GUEST_TRIAL_INVENTORY);
+  const [guestDisplayName, setGuestDisplayName] = useState<string>(loadGuestName);
+  const [adminPlayAsNormal, setAdminPlayAsNormal] = useState<boolean>(loadAdminNormalMode);
   const [settings, setSettings] = useState<GameSettings>(loadSettings);
 
   const [showTopUp, setShowTopUp] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
+  const [authGateMode, setAuthGateMode] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -101,6 +135,7 @@ export default function App() {
   const [onlineCount, setOnlineCount] = useState<number>(0);
   const [lwHumans, setLwHumans] = useState<number>(0);
   const [roomCode, setRoomCode] = useState<string>('');
+  const [roomNoBots, setRoomNoBots] = useState<boolean>(false);
 
   const activeStats = authUser ? authUser.stats : guestStats;
   const activeInventory = authUser ? authUser.inventory : guestInventory;
@@ -121,8 +156,15 @@ export default function App() {
   authTokenRef.current = authToken;
   const authUserRef = useRef(authUser);
   authUserRef.current = authUser;
+  const guestDisplayNameRef = useRef(guestDisplayName);
+  guestDisplayNameRef.current = guestDisplayName;
+  const adminPlayAsNormalRef = useRef(adminPlayAsNormal);
+  adminPlayAsNormalRef.current = adminPlayAsNormal;
   const roomCodeRef = useRef(roomCode);
   roomCodeRef.current = roomCode;
+  const roomNoBotsRef = useRef(roomNoBots);
+  roomNoBotsRef.current = roomNoBots;
+  const settingsSyncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (screen !== 'lobby') return;
@@ -146,17 +188,88 @@ export default function App() {
     };
   }, [screen]);
 
+  const pushSettingsToServer = useCallback((next: GameSettings, tokenOverride?: string | null) => {
+    const token = tokenOverride ?? authTokenRef.current;
+    if (!token) return;
+    if (settingsSyncTimerRef.current) {
+      window.clearTimeout(settingsSyncTimerRef.current);
+    }
+    settingsSyncTimerRef.current = window.setTimeout(() => {
+      void fetch('/api/user/settings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ settings: next }),
+      }).catch(() => {});
+    }, 350);
+  }, []);
+
   const handleUpdateSettings = useCallback((next: GameSettings) => {
     setSettings(next);
     if (lobbySoundRef.current) {
       lobbySoundRef.current.enabled = next.soundEnabled;
     }
     try {
-      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(next));
+      const serialized = JSON.stringify(next);
+      localStorage.setItem(STORAGE_SETTINGS_KEY, serialized);
+      if (authUserRef.current?.id) {
+        localStorage.setItem(`${STORAGE_SETTINGS_USER_PREFIX}${authUserRef.current.id}`, serialized);
+      }
     } catch {
       // ignore storage quota errors
     }
+    pushSettingsToServer(next);
     engineRef.current?.updateSettings(next);
+  }, [pushSettingsToServer]);
+
+  const handleUpdateDisplayName = useCallback(async (rawName: string): Promise<string | null> => {
+    const trimmed = rawName.trim().replace(/\s+/g, ' ');
+    if (trimmed.length < 2 || trimmed.length > 22) {
+      return 'Tên nhân vật phải từ 2 đến 22 ký tự.';
+    }
+    if (!authTokenRef.current || !authUserRef.current) {
+      setGuestDisplayName(trimmed);
+      guestDisplayNameRef.current = trimmed;
+      try {
+        localStorage.setItem(STORAGE_GUEST_NAME_KEY, trimmed);
+      } catch {
+        // ignore
+      }
+      return null;
+    }
+    try {
+      const res = await fetch('/api/user/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authTokenRef.current}`,
+        },
+        body: JSON.stringify({ displayName: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.user) {
+        return data?.error || 'Không thể đổi tên nhân vật.';
+      }
+      setAuthUser(data.user);
+      return null;
+    } catch {
+      return 'Lỗi kết nối máy chủ khi đổi tên.';
+    }
+  }, []);
+
+  const handleToggleAdminNormalMode = useCallback(() => {
+    setAdminPlayAsNormal((prev) => {
+      const next = !prev;
+      adminPlayAsNormalRef.current = next;
+      try {
+        localStorage.setItem(STORAGE_ADMIN_NORMAL_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   }, []);
 
   const handleUpdateGuestInventory = useCallback((next: PlayerInventory) => {
@@ -187,8 +300,41 @@ export default function App() {
       setAuthUser(user);
       setAdminToken(user.isAdmin ? (nextAdminToken ?? null) : null);
       setShowAuth(false);
+      setAuthGateMode(false);
+
+      // Restore remembered settings: prefer server account settings, fallback to per-user localStorage, else push current local settings up
+      let restored: GameSettings | null = null;
+      if (user.settings && typeof user.settings === 'object') {
+        restored = mergeSettings(user.settings, settingsRef.current);
+      } else {
+        try {
+          const userRaw = localStorage.getItem(`${STORAGE_SETTINGS_USER_PREFIX}${user.id}`);
+          if (userRaw) {
+            restored = mergeSettings(JSON.parse(userRaw) as Partial<GameSettings>, settingsRef.current);
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (restored) {
+        setSettings(restored);
+        settingsRef.current = restored;
+        if (lobbySoundRef.current) {
+          lobbySoundRef.current.enabled = restored.soundEnabled;
+        }
+        try {
+          const serialized = JSON.stringify(restored);
+          localStorage.setItem(STORAGE_SETTINGS_KEY, serialized);
+          localStorage.setItem(`${STORAGE_SETTINGS_USER_PREFIX}${user.id}`, serialized);
+        } catch {
+          // ignore
+        }
+      } else {
+        pushSettingsToServer(settingsRef.current, token);
+      }
     },
-    []
+    [pushSettingsToServer]
   );
 
   const handleLogout = useCallback(() => {
@@ -320,9 +466,11 @@ export default function App() {
       },
       {
         userId: authUserRef.current?.id,
-        displayName: authUserRef.current?.displayName,
-        isAdmin: Boolean(authUserRef.current?.isAdmin),
+        displayName: authUserRef.current?.displayName || guestDisplayNameRef.current || 'Chiến Binh',
+        isAdmin: Boolean(authUserRef.current?.isAdmin && !adminPlayAsNormalRef.current),
         roomCode: roomCodeRef.current,
+        noBots: Boolean(roomCodeRef.current && roomNoBotsRef.current),
+        authToken: authToken ?? undefined,
       }
     );
     engineRef.current = engine;
@@ -371,15 +519,21 @@ export default function App() {
   }, []);
 
   const handleStartMatch = useCallback(() => {
+    setRoomCode('');
+    roomCodeRef.current = '';
+    setRoomNoBots(false);
+    roomNoBotsRef.current = false;
     setMatchKey((k) => k + 1);
     setScreen('playing');
   }, []);
 
   const handleJoinRoom = useCallback(
-    (mode: GameMode, nextRoomCode: string) => {
+    (mode: GameMode, nextRoomCode: string, noBots = true) => {
       const clean = nextRoomCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
       setRoomCode(clean);
       roomCodeRef.current = clean;
+      setRoomNoBots(Boolean(clean && noBots));
+      roomNoBotsRef.current = Boolean(clean && noBots);
       const nextSettings: GameSettings = { ...settingsRef.current, mode };
       handleUpdateSettings(nextSettings);
       settingsRef.current = nextSettings;
@@ -403,6 +557,10 @@ export default function App() {
         <LobbyScreen
           authToken={authToken}
           authUser={authUser}
+          guestDisplayName={guestDisplayName}
+          onRenameDisplayName={handleUpdateDisplayName}
+          adminPlayAsNormal={adminPlayAsNormal}
+          onToggleAdminNormalMode={handleToggleAdminNormalMode}
           stats={activeStats}
           settings={settings}
           inventory={activeInventory}
@@ -416,7 +574,10 @@ export default function App() {
           onUpdateInventory={handleUpdateGuestInventory}
           onSyncUser={handleSyncUser}
           onSyncSession={handleSyncSession}
-          onOpenAuth={() => setShowAuth(true)}
+          onOpenAuth={() => {
+            setAuthGateMode(false);
+            setShowAuth(true);
+          }}
           onLogout={handleLogout}
           onOpenAdmin={() => setShowAdmin(true)}
           onOpenTopUp={() => setShowTopUp(true)}
@@ -429,7 +590,13 @@ export default function App() {
             onToggleSound={() =>
               handleUpdateSettings({ ...settings, soundEnabled: !settings.soundEnabled })
             }
-            onFinish={() => setShowIntro(false)}
+            onFinish={() => {
+              setShowIntro(false);
+              if (!authUserRef.current) {
+                setAuthGateMode(true);
+                setShowAuth(true);
+              }
+            }}
           />
         )}
         {showTopUp && (
@@ -441,6 +608,7 @@ export default function App() {
             onSyncUser={handleSyncUser}
             onOpenAuth={() => {
               setShowTopUp(false);
+              setAuthGateMode(false);
               setShowAuth(true);
             }}
             onOpenAdmin={() => setShowAdmin(true)}
@@ -449,8 +617,12 @@ export default function App() {
         )}
         {showAuth && (
           <AuthModal
+            variant={authGateMode ? 'gate' : 'modal'}
             onSuccess={handleAuthSuccess}
-            onClose={() => setShowAuth(false)}
+            onClose={() => {
+              setShowAuth(false);
+              setAuthGateMode(false);
+            }}
           />
         )}
         {showAdmin && authUser?.isAdmin && adminToken && (

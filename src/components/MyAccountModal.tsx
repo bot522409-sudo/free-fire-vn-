@@ -7,6 +7,7 @@ import {
   KeyRound,
   LogOut,
   Mail,
+  Pencil,
   ShieldCheck,
   User,
   X,
@@ -44,6 +45,11 @@ export function MyAccountModal({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Rename display name state
+  const [displayNameDraft, setDisplayNameDraft] = useState(authUser.displayName);
+  const [editingName, setEditingName] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+
   const tier = getRankTier(authUser.stats.rankPoints ?? 1000);
   const subTier = getRankSubTier(authUser.stats.rankPoints ?? 1000);
 
@@ -54,6 +60,41 @@ export function MyAccountModal({
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // clipboard blocked in restricted iframes
+    }
+  };
+
+  const handleRenameSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
+    const trimmed = displayNameDraft.trim().replace(/\s+/g, ' ');
+    if (trimmed.length < 2 || trimmed.length > 22) {
+      setError('Tên nhân vật phải từ 2 đến 22 ký tự.');
+      return;
+    }
+    setSavingName(true);
+    try {
+      const res = await fetch('/api/user/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ displayName: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.user) {
+        setError(data?.error || 'Không thể đổi tên nhân vật.');
+        return;
+      }
+      onSyncSession(authToken, data.user);
+      setDisplayNameDraft(data.user.displayName);
+      setEditingName(false);
+      setSuccessMsg(`Đã đổi tên nhân vật thành "${data.user.displayName}".`);
+    } catch {
+      setError('Lỗi kết nối tới máy chủ khi đổi tên.');
+    } finally {
+      setSavingName(false);
     }
   };
 
@@ -147,23 +188,67 @@ export function MyAccountModal({
         {/* Account Summary Card */}
         <div className="mt-4 space-y-3 rounded-xl border border-white/10 bg-zinc-950/80 p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-[11px] text-zinc-400">Tên hiển thị</div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm font-bold text-white">
-                <span>{authUser.displayName}</span>
-                {authUser.isAdmin && (
-                  <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                    <ShieldCheck className="h-3 w-3" /> ADMIN
-                  </span>
-                )}
-                {isGoogle && (
-                  <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
-                    Google
-                  </span>
-                )}
-              </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] text-zinc-400">Tên hiển thị trong trận</div>
+              {!editingName ? (
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm font-bold text-white">
+                  <span className="truncate">{authUser.displayName}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDisplayNameDraft(authUser.displayName);
+                      setEditingName(true);
+                      setError(null);
+                      setSuccessMsg(null);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25"
+                  >
+                    <Pencil className="h-2.5 w-2.5" />
+                    <span>Đổi tên</span>
+                  </button>
+                  {authUser.isAdmin && (
+                    <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                      <ShieldCheck className="h-3 w-3" /> ADMIN
+                    </span>
+                  )}
+                  {isGoogle && (
+                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                      Google
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={handleRenameSubmit} className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={displayNameDraft}
+                    maxLength={22}
+                    onChange={(e) => setDisplayNameDraft(e.target.value)}
+                    placeholder="Nhập tên mới (2–22 ký tự)"
+                    autoFocus
+                    className="min-w-[150px] flex-1 rounded-lg border border-amber-400/60 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingName}
+                    className="rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-black text-zinc-950 hover:bg-amber-400 disabled:opacity-60"
+                  >
+                    {savingName ? 'Lưu...' : 'Lưu tên'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingName(false);
+                      setDisplayNameDraft(authUser.displayName);
+                    }}
+                    className="rounded-lg border border-white/15 bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-300 hover:bg-zinc-700"
+                  >
+                    Hủy
+                  </button>
+                </form>
+              )}
             </div>
-            <div className="text-right">
+            <div className="text-right shrink-0">
               <div className="text-[11px] text-zinc-400">Bậc Rank</div>
               <div
                 className="mt-0.5 flex items-center justify-end gap-1 font-display text-xs font-bold"

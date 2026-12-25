@@ -4,9 +4,16 @@ export class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   public enabled = true;
+  public masterVolume = 0.85;
+  public sfxVolume = 0.9;
+
+  public setVolumes(masterPct: number, sfxPct: number) {
+    this.masterVolume = Math.max(0, Math.min(1, masterPct / 100));
+    this.sfxVolume = Math.max(0, Math.min(1, sfxPct / 100));
+  }
 
   private ensureContext(): AudioContext | null {
-    if (!this.enabled) return null;
+    if (!this.enabled || this.masterVolume <= 0.01) return null;
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx =
         window.AudioContext ||
@@ -39,7 +46,7 @@ export class SoundEngine {
     if (!ctx || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
-    const vol = Math.max(0.03, Math.min(1, volumeScale));
+    const vol = Math.max(0.01, Math.min(1.2, volumeScale * this.masterVolume * this.sfxVolume));
 
     const noise = ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;

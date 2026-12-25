@@ -36,7 +36,8 @@ export type WeaponSkinId =
   | 'titanium_spec'
   | 'obsidian_dragon'
   | 'aurora_mythic'
-  | 'celestial_ember';
+  | 'celestial_ember'
+  | 'admin_sovereign';
 
 export type CharacterSkinId =
   | 'street_panda'
@@ -62,7 +63,8 @@ export type CharacterSkinId =
   | 'desert_rebel'
   | 'cyber_panda'
   | 'shadow_ronin'
-  | 'frost_emperor';
+  | 'frost_emperor'
+  | 'alok_admin';
 
 export type GlooSkinId =
   | 'ice_blue'
@@ -466,6 +468,7 @@ export interface HudSnapshot {
   brCoins?: number;
   brShopOpen?: boolean;
   roomCode?: string;
+  noBots?: boolean;
   killStreak?: number;
   lastKillBanner?: {
     id: number;
@@ -536,6 +539,17 @@ export interface MatchInvite {
   mode: GameMode;
   roomCode: string;
   createdAt: number;
+}
+
+export interface RoomSummary {
+  roomCode: string;
+  mode: GameMode;
+  hostName: string;
+  hostUserId?: string;
+  playerCount: number;
+  maxPlayers: number;
+  createdAt: number;
+  noBots?: boolean;
 }
 
 export interface CareerStats {
@@ -752,18 +766,70 @@ export const DEFAULT_FF_SENSITIVITY: FreeFireSensitivity = {
   freeLook: 90,
 };
 
+export type KillEffectId =
+  | 'classic'
+  | 'dragon_burst'
+  | 'lightning_strike'
+  | 'sakura_storm'
+  | 'void_blackhole';
+
+export type HealEffectId =
+  | 'green_pulse'
+  | 'alok_dj'
+  | 'golden_lotus'
+  | 'violet_aura';
+
+export type EmoteStyleId =
+  | 'dj_drop'
+  | 'victory_fist'
+  | 'salute_king'
+  | 'dark_throne';
+
+export type SniperFireMode = 'normal' | 'hold_to_scope' | 'auto_scope';
+export type AimPrecisionMode = 'default' | 'precise_scope' | 'full_control';
+export type LeftFireButtonMode = 'always' | 'scope_only' | 'off';
+export type HudStyleChoice = 'classic' | 'new';
+export type CrosshairStyleChoice = 'classic' | 'dot' | 'new';
+export type VisualDamageStyle = 'classic' | 'dark' | 'no_blood';
+export type AutoPickupSpeed = 'default' | 'fast';
+
 export interface GameSettings {
   mode: GameMode;
   sensitivity: number;
   adsSensitivity?: number;
   ffSensitivity?: FreeFireSensitivity;
   soundEnabled: boolean;
+  volumeMaster?: number;
+  volumeSfx?: number;
   difficulty: DifficultyLevel;
   touchControls: boolean;
   preferredStarter: WeaponId;
   aimAssist: boolean;
+  aimAssistStrength?: number;
+  aimPrecision?: AimPrecisionMode;
+  sniperFireMode?: SniperFireMode;
+  sniperAutoScope?: boolean;
+  sniperAutoAim?: boolean;
+  leftFireButton?: LeftFireButtonMode;
+  quickWeaponSwitch?: boolean;
+  quickReload?: boolean;
+  autoReload?: boolean;
+  glooSmartCast?: boolean;
+  autoMedkitCancel?: boolean;
   autoSprint: boolean;
   autoPickup: boolean;
+  autoPickupSpeed?: AutoPickupSpeed;
+  autoPickupArmor?: boolean;
+  autoPickupMedkits?: boolean;
+  autoPickupGloo?: boolean;
+  autoPickupAmmo?: boolean;
+  crosshairStyle?: CrosshairStyleChoice;
+  damageIndicator?: HudStyleChoice;
+  hitmarkerStyle?: HudStyleChoice;
+  visualEffect?: VisualDamageStyle;
+  killEffect?: KillEffectId;
+  healEffect?: HealEffectId;
+  emoteStyle?: EmoteStyleId;
   graphics: GraphicsSettings;
   tactical?: TacticalLoadout;
 }
@@ -802,6 +868,7 @@ export interface AuthUser {
   isInfinite?: boolean;
   inventory: PlayerInventory;
   stats: CareerStats;
+  settings?: GameSettings;
 }
 
 export interface AdminUserSummary {
@@ -864,10 +931,10 @@ export const DEFAULT_CAREER_STATS: CareerStats = {
 };
 
 export const DEFAULT_GRAPHICS: GraphicsSettings = {
-  preset: 'ultra',
+  preset: 'high',
   targetFps: 120,
-  renderScale: 1.5,
-  shadows: 'ultra',
+  renderScale: 1,
+  shadows: 'medium',
   showFps: true,
   dynamicMuzzleLight: true,
 };
@@ -878,12 +945,37 @@ export const DEFAULT_SETTINGS: GameSettings = {
   adsSensitivity: 0.6,
   ffSensitivity: DEFAULT_FF_SENSITIVITY,
   soundEnabled: true,
+  volumeMaster: 85,
+  volumeSfx: 90,
   difficulty: 'normal',
   touchControls: false,
   preferredStarter: 'scar',
   aimAssist: true,
+  aimAssistStrength: 75,
+  aimPrecision: 'default',
+  sniperFireMode: 'hold_to_scope',
+  sniperAutoScope: true,
+  sniperAutoAim: true,
+  leftFireButton: 'always',
+  quickWeaponSwitch: true,
+  quickReload: true,
+  autoReload: true,
+  glooSmartCast: true,
+  autoMedkitCancel: true,
   autoSprint: true,
   autoPickup: true,
+  autoPickupSpeed: 'fast',
+  autoPickupArmor: true,
+  autoPickupMedkits: true,
+  autoPickupGloo: true,
+  autoPickupAmmo: true,
+  crosshairStyle: 'classic',
+  damageIndicator: 'new',
+  hitmarkerStyle: 'new',
+  visualEffect: 'classic',
+  killEffect: 'dragon_burst',
+  healEffect: 'alok_dj',
+  emoteStyle: 'dj_drop',
   graphics: DEFAULT_GRAPHICS,
   tactical: DEFAULT_TACTICAL_LOADOUT,
 };

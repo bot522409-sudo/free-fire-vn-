@@ -79,6 +79,7 @@ export interface MultiplayerCallbacks {
     weaponName: string;
     headshot: boolean;
   }) => void;
+  onAdminWipe?: (data: { killerPeerId: string; killerName: string }) => void;
   onConnectionChange: (connected: boolean) => void;
 }
 
@@ -87,6 +88,7 @@ export interface JoinConfig {
   roomCode?: string;
   name: string;
   userId?: string;
+  token?: string;
   characterSkin: CharacterSkinId;
   weaponId: WeaponId;
   weaponSkin: WeaponSkinId;
@@ -200,6 +202,11 @@ export class MultiplayerClient {
             weaponName: String(msg.weaponName ?? ''),
             headshot: Boolean(msg.headshot),
           });
+        } else if (type === 'admin_wipe') {
+          this.callbacks.onAdminWipe?.({
+            killerPeerId: String(msg.killerPeerId ?? ''),
+            killerName: String(msg.killerName ?? 'Admin'),
+          });
         }
       });
 
@@ -281,6 +288,10 @@ export class MultiplayerClient {
     headshot: boolean;
   }) {
     this.send({ type: 'eliminate', ...data });
+  }
+
+  public sendWipeRoom() {
+    this.send({ type: 'wipe_room' });
   }
 
   public close() {

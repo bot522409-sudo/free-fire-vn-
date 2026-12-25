@@ -223,6 +223,8 @@ export interface EngineIdentity {
   displayName?: string;
   isAdmin?: boolean;
   roomCode?: string;
+  authToken?: string;
+  noBots?: boolean;
 }
 
 interface FinisherFx {
@@ -316,6 +318,12 @@ export class BattleRoyaleEngine {
   private josephBoostUntil = 0;
   private damageIndicators: DamageIndicator[] = [];
   private damageIndicatorSeq = 1;
+  // Admin-exclusive mystic dark aura & running lightning arcs
+  private adminAuraGroup: THREE.Group | null = null;
+  private adminAuraRing: THREE.Mesh | null = null;
+  private adminAuraShards: THREE.Mesh[] = [];
+  private adminLightningArcs: Array<{ line: THREE.Line; life: number; maxLife: number }> = [];
+  private nextAdminBoltAt = 0;
   private killStreak = 0;
   private lastKillAt = 0;
   private killBannerSeq = 0;
@@ -329,7 +337,11 @@ export class BattleRoyaleEngine {
   private reloadStartedAt = 0;
   private isHealing = false;
   private healStartedAt = 0;
+  private emoteActiveUntil = 0;
+  private emoteStartedAt = 0;
+  private nextEmoteFxAt = 0;
   private isAds = false;
+  private awmHoldScoping = false;
   private isCrouching = false;
   private isFiringHeld = false;
   private autoSprintEnabled = true;
@@ -360,6 +372,7 @@ export class BattleRoyaleEngine {
 
   private tracerGeo = new THREE.BoxGeometry(0.045, 0.045, 1.65);
   private tracerMats = new Map<number, THREE.MeshBasicMaterial>();
+  private lightningMats = new Map<number, THREE.LineBasicMaterial>();
   private tracerMatBot = new THREE.MeshBasicMaterial({ color: 0xfb923c });
   private sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
   private sparkMatHit = new THREE.MeshBasicMaterial({ color: 0xef4444 });
@@ -410,7 +423,7 @@ export class BattleRoyaleEngine {
   ) {
     this.container = container;
     this.settings = { ...settings, graphics: { ...settings.graphics } };
-    this.tactical = normalizeTacticalLoadout(settings.tactical);
+    this.tactical = normalizeTacticalLoadout(settings.tactical, Boolean(identity.isAdmin));
     this.mode = settings.mode || 'br';
     this.autoSprintEnabled = settings.autoSprint !== false;
     this.inventory = inventory;
@@ -420,6 +433,7 @@ export class BattleRoyaleEngine {
     this.brCoins = identity.isAdmin ? 999999 : 600;
     this.sound = new SoundEngine();
     this.sound.enabled = settings.soundEnabled;
+    this.sound.setVolumes(settings.volumeMaster ?? 85, settings.volumeSfx ?? 90);
 
     this.onKeyDownBound = this.handleKeyDown.bind(this);
     this.onKeyUpBound = this.handleKeyUp.bind(this) as (e: MouseEvent | KeyboardEvent) => void;
@@ -436,7 +450,7 @@ export class BattleRoyaleEngine {
     if (this.mode === 'br') {
       this.spawnLootDrops();
       this.spawnBrBots(settings.difficulty);
-      this.zoneRadius = 430;
+      this.zoneRadius = 1920;
       this.planNextZone(1);
     } else if (this.mode === 'lw') {
       this.startLwRound(1);
@@ -479,8 +493,8 @@ export class BattleRoyaleEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -495,28 +509,28 @@ export class BattleRoyaleEngine {
     this.scene.background = new THREE.Color(skyColor);
     this.scene.fog = new THREE.FogExp2(
       skyColor,
-      this.mode === 'lw' ? 0.0038 : this.mode === 'cs' ? 0.003 : 0.00118
+      this.mode === 'lw' ? 0.0016 : this.mode === 'cs' ? 0.00095 : 0.00032
     );
 
     this.camera = new THREE.PerspectiveCamera(
       65,
       w / h,
       0.2,
-      this.mode === 'lw' ? 460 : this.mode === 'cs' ? 580 : 1550
+      this.mode === 'lw' ? 820 : this.mode === 'cs' ? 1200 : 4800
     );
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xbce0ff, 0x6b563c, 0.92);
+    const hemi = new THREE.HemisphereLight(0xa8d8ff, 0x614b34, 1.02);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xffe7bd, 2.35);
+    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 2.55);
     this.sunLight.position.set(78, 108, 56);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 320;
-    const d = this.mode === 'lw' ? 48 : this.mode === 'cs' ? 76 : 112;
+    const d = this.mode === 'lw' ? 52 : this.mode === 'cs' ? 82 : 88;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -526,7 +540,7 @@ export class BattleRoyaleEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    const rim = new THREE.DirectionalLight(0x8ec5ff, 0.65);
+    const rim = new THREE.DirectionalLight(0x7cc4ff, 0.85);
     rim.position.set(-70, 46, -65);
     this.scene.add(rim);
 
@@ -563,6 +577,9 @@ export class BattleRoyaleEngine {
 
     this.playerRig.root.position.set(this.playerX, this.playerY, this.playerZ);
     this.scene.add(this.playerRig.root);
+    if (this.identity.isAdmin) {
+      this.initAdminMysticAura();
+    }
 
     this.applyGraphicsSettings();
 
@@ -582,6 +599,7 @@ export class BattleRoyaleEngine {
         roomCode: this.activeRoomCode,
         name: playerName,
         userId: this.identity.userId,
+        token: this.identity.authToken,
         characterSkin: this.inventory.equippedCharacter,
         weaponId: activeW,
         weaponSkin: this.getEquippedSkin(activeW),
@@ -593,23 +611,17 @@ export class BattleRoyaleEngine {
         },
         onPresence: (p) => {
           this.onlineCount = Math.max(1, p.onlineCount);
-          this.roomHumans = Math.max(
-            1,
-            this.mode === 'cs' ? p.csHumans : this.mode === 'lw' ? p.lwHumans : p.brHumans
-          );
         },
-        onRoomInit: ({ team, roomCode, peers, presence }) => {
+        onRoomInit: ({ mode, team, roomCode, peers, presence }) => {
           if (roomCode !== undefined) this.activeRoomCode = roomCode;
           this.onlineCount = Math.max(1, presence.onlineCount);
-          this.roomHumans = Math.max(
-            1,
-            this.mode === 'cs' ? presence.csHumans : this.mode === 'lw' ? presence.lwHumans : presence.brHumans
-          );
-          if ((this.mode === 'cs' || this.mode === 'lw') && team !== this.csMyTeam) {
+          this.roomHumans = peers.length + 1;
+          if ((this.mode === 'cs' || this.mode === 'lw') && mode === this.mode && team !== this.csMyTeam) {
             this.csMyTeam = team;
             const sp = getTeamSpawnPoint(team, 1, this.mode);
             this.playerX = sp.x;
             this.playerZ = sp.z;
+            this.playerY = 0;
             this.playerYaw = sp.yaw;
           }
           for (const peer of peers) {
@@ -618,9 +630,16 @@ export class BattleRoyaleEngine {
           this.pushHud(true);
         },
         onPlayerJoined: (peer) => {
+          const prevCount = this.remotePlayers.size;
           this.upsertRemotePlayer(peer);
           this.roomHumans = this.remotePlayers.size + 1;
           this.addKillFeed(peer.name, 'Phòng Đấu', 'VÀO TRẬN', false, false, false);
+          if (this.mode === 'lw' && this.identity.noBots && prevCount === 0 && this.remotePlayers.size === 1) {
+            // Start a fresh, fair 1v1 Round 1 the moment the real opponent enters!
+            this.lwMyScore = 0;
+            this.lwEnemyScore = 0;
+            this.startLwRound(1);
+          }
           this.pushHud(true);
         },
         onPlayerLeft: (peerId) => {
@@ -694,6 +713,17 @@ export class BattleRoyaleEngine {
               rp ? rp.z : this.playerZ
             );
           }
+        },
+        onAdminWipe: (data) => {
+          if (this.identity.isAdmin && this.hasPassive('p_admin_immortal')) return;
+          this.applyDamageToPlayer(
+            99999,
+            data.killerName,
+            'Phán Quyết Diệt Thế',
+            false,
+            data.killerPeerId,
+            true
+          );
         },
       }
     );
@@ -793,13 +823,13 @@ export class BattleRoyaleEngine {
       return;
     }
 
-    const maxDpr = Math.min(window.devicePixelRatio || 1, gfx.renderScale);
+    const maxDpr = Math.min(window.devicePixelRatio || 1, Math.min(gfx.renderScale, 1.5));
     this.renderer.setPixelRatio(maxDpr);
 
     const shadowsOn = gfx.shadows !== 'off';
     this.renderer.shadowMap.enabled = shadowsOn;
     this.sunLight.castShadow = shadowsOn;
-    const shadowRes = gfx.shadows === 'ultra' ? 1536 : 1024;
+    const shadowRes = gfx.shadows === 'ultra' ? 1024 : 768;
     if (this.sunLight.shadow.mapSize.width !== shadowRes) {
       this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
       if (this.sunLight.shadow.map) {
@@ -809,10 +839,123 @@ export class BattleRoyaleEngine {
     }
   }
 
+  private initAdminMysticAura() {
+    if (this.adminAuraGroup) return;
+    const aura = new THREE.Group();
+
+    // Sleek dark obsidian sigil ring under feet
+    const ringGeo = new THREE.RingGeometry(0.68, 1.02, 28);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x0b0812,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.04;
+    aura.add(ring);
+    this.adminAuraRing = ring;
+
+    // Radiant golden-amber & sovereign trim ring matching Alok Awakened
+    const trimGeo = new THREE.RingGeometry(1.0, 1.09, 28);
+    const trimMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const trimRing = new THREE.Mesh(trimGeo, trimMat);
+    trimRing.rotation.x = -Math.PI / 2;
+    trimRing.position.y = 0.045;
+    aura.add(trimRing);
+
+    // Translucent dark-gold mystic shoulder halo ring
+    const haloGeo = new THREE.TorusGeometry(0.66, 0.02, 6, 24);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.56,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.position.set(0, 1.28, -0.22);
+    aura.add(halo);
+
+    // 4 orbiting void-gold diamond shards
+    const shardGeo = new THREE.OctahedronGeometry(0.095, 0);
+    const shardMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.adminAuraShards = [];
+    for (let i = 0; i < 4; i++) {
+      const shard = new THREE.Mesh(shardGeo, shardMat);
+      shard.scale.set(0.55, 1.65, 0.55);
+      aura.add(shard);
+      this.adminAuraShards.push(shard);
+    }
+
+    this.adminAuraGroup = aura;
+    this.playerRig.root.add(aura);
+  }
+
+  private spawnAdminLightningArc(isSprinting: boolean) {
+    if (!this.identity.isAdmin) return;
+    const segments = isSprinting ? 6 : 5;
+    const pts: THREE.Vector3[] = [];
+    const angle = Math.random() * Math.PI * 2;
+    const baseRadius = 0.35 + Math.random() * 0.65;
+    let cx = this.playerX + Math.cos(angle) * baseRadius;
+    let cz = this.playerZ + Math.sin(angle) * baseRadius;
+    let cy = this.playerY + (0.18 + Math.random() * 0.5);
+    pts.push(new THREE.Vector3(cx, cy, cz));
+
+    // Trail slightly behind the player's running velocity for dramatic anime-like aura streaks
+    const trailX = -this.playerVelX * 0.045;
+    const trailZ = -this.playerVelZ * 0.045;
+
+    for (let i = 1; i <= segments; i++) {
+      cx += trailX + (Math.random() - 0.5) * 0.55;
+      cz += trailZ + (Math.random() - 0.5) * 0.55;
+      cy += (Math.random() - 0.25) * 0.42;
+      cy = Math.max(this.playerY + 0.08, Math.min(this.playerY + 2.35, cy));
+      pts.push(new THREE.Vector3(cx, cy, cz));
+    }
+
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const color =
+      Math.random() < 0.42 ? 0xfbbf24 : Math.random() < 0.72 ? 0xfef08a : 0xa855f7;
+    let mat = this.lightningMats.get(color);
+    if (!mat) {
+      mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false });
+      this.lightningMats.set(color, mat);
+    }
+    const line = new THREE.Line(geo, mat);
+    this.scene.add(line);
+    const maxLife = isSprinting ? 0.16 : 0.12;
+    this.adminLightningArcs.push({ line, life: maxLife, maxLife });
+
+    if (this.adminLightningArcs.length > 8) {
+      const oldest = this.adminLightningArcs.shift();
+      if (oldest) {
+        this.scene.remove(oldest.line);
+        oldest.line.geometry.dispose();
+      }
+    }
+  }
+
   private getEquippedSkin(weaponId: WeaponId): WeaponSkinId {
     const cur = this.inventory.equippedWeaponSkins[weaponId] ?? 'default';
     if (this.identity.isAdmin) {
-      return WEAPON_SKINS.celestial_ember ? 'celestial_ember' : cur !== 'default' ? cur : 'magma_core';
+      return WEAPON_SKINS.admin_sovereign ? 'admin_sovereign' : 'celestial_ember';
     }
     return cur;
   }
@@ -860,10 +1003,37 @@ export class BattleRoyaleEngine {
     if (now < this.skillCooldownUntil) return;
 
     const def = ACTIVE_CHARACTERS[this.tactical.active];
+    if (def.adminOnly && !this.identity.isAdmin) return;
     this.skillActiveUntil = now + def.durationSec * 1000;
     this.skillCooldownUntil = now + def.cooldownSec * 1000;
     this.skillAlokTickAt = now + 900;
     this.sound.playPickup();
+
+    if (def.id === 'admin_destroyer') {
+      // Dramatic dark-purple lightning sky pillar + wipe ALL enemies
+      this.spawnKillFinisherFx(this.playerX, this.playerY, this.playerZ, true, 0x9333ea);
+      this.spawnDustPuff(this.playerX, this.playerY + 0.8, this.playerZ, 12);
+      const killerName = this.identity.displayName || 'ADMIN';
+      const aliveEnemies = this.bots.filter((b) => {
+        if (!b.alive) return false;
+        if ((this.mode === 'cs' || this.mode === 'lw') && b.team === this.csMyTeam) return false;
+        return true;
+      });
+      for (const bot of aliveEnemies) {
+        this.applyDamageToBot(
+          bot,
+          99999,
+          true,
+          killerName,
+          'Phán Quyết Diệt Thế',
+          true,
+          new THREE.Vector3(bot.x, bot.y + 1.5, bot.z)
+        );
+      }
+      // Also wipe enemy online humans in this room (server verifies Admin JWT!)
+      this.mp?.sendWipeRoom();
+      this.sound.playHitmarker(true);
+    }
 
     if (def.id === 'phantom_cloak') {
       this.setStealthVisual(true);
@@ -891,7 +1061,13 @@ export class BattleRoyaleEngine {
       const dashDist = 12;
       const dx = Math.sin(this.playerYaw) * dashDist;
       const dz = Math.cos(this.playerYaw) * dashDist;
-      const target = this.resolveCollisions(this.playerX + dx, this.playerY, this.playerZ + dz, 0.48);
+      const target = this.resolveCollisions(
+        this.playerX + dx,
+        this.playerY,
+        this.playerZ + dz,
+        0.48,
+        Boolean(this.identity.isAdmin)
+      );
       this.playerX = target.x;
       this.playerZ = target.z;
       this.playerY = getWalkableHeightAt(
@@ -926,7 +1102,7 @@ export class BattleRoyaleEngine {
   }
 
   private initPlayerLoadout() {
-    this.tactical = normalizeTacticalLoadout(this.settings.tactical);
+    this.tactical = normalizeTacticalLoadout(this.settings.tactical, Boolean(this.identity.isAdmin));
     if (this.hasPassive('p_antonio')) {
       this.maxHp = 225;
       this.hp = 225;
@@ -1050,11 +1226,11 @@ export class BattleRoyaleEngine {
 
     // Reset CS Zone ring
     this.zoneCenter.set(0, 0);
-    this.zoneRadius = 56;
+    this.zoneRadius = 242;
     this.nextZoneCenter.set(0, 0);
-    this.nextZoneRadius = 10;
-    this.env.zoneMesh.position.set(0, 14, 0);
-    this.env.zoneMesh.scale.set(56, 1, 56);
+    this.nextZoneRadius = 24;
+    this.env.zoneMesh.position.set(0, 22, 0);
+    this.env.zoneMesh.scale.set(242, 1, 242);
 
     const enemyTeam: TeamSide = this.csMyTeam === 'blue' ? 'red' : 'blue';
     const skinPool = Object.keys(CHARACTER_SKINS) as CharacterSkinId[];
@@ -1091,6 +1267,7 @@ export class BattleRoyaleEngine {
     skinId: CharacterSkinId,
     weaponId: WeaponId
   ) {
+    if (this.identity.noBots) return;
     const isAlly = team === this.csMyTeam;
     const isPro = this.settings.difficulty === 'pro';
     const rig = createSoldierModel({
@@ -1187,16 +1364,16 @@ export class BattleRoyaleEngine {
     this.clearBots();
 
     this.zoneCenter.set(0, 0);
-    this.zoneRadius = 38;
+    this.zoneRadius = 102;
     this.nextZoneCenter.set(0, 0);
-    this.nextZoneRadius = 6;
+    this.nextZoneRadius = 12;
     this.env.zoneMesh.position.set(0, 12, 0);
-    this.env.zoneMesh.scale.set(38, 1, 38);
+    this.env.zoneMesh.scale.set(102, 1, 102);
 
-    // Spawn 1 smart [BOT] duelist if no human opponent is online in LW
+    // Spawn 1 smart [BOT] duelist ONLY when not in a 100% online zero-bot custom room
     const enemyTeam: TeamSide = this.csMyTeam === 'blue' ? 'red' : 'blue';
     const hasHumanEnemy = Array.from(this.remotePlayers.values()).some((p) => p.team === enemyTeam);
-    if (!hasHumanEnemy) {
+    if (!hasHumanEnemy && !this.identity.noBots) {
       const esp = getTeamSpawnPoint(enemyTeam, 0, 'lw');
       const skinPool = Object.keys(CHARACTER_SKINS) as CharacterSkinId[];
       const enemySkin = skinPool[(roundNum * 3) % skinPool.length];
@@ -1581,9 +1758,9 @@ export class BattleRoyaleEngine {
       addDrop({ type: 'armor', amount: 50 }, lm.x + 6.4, lm.z - 1.5);
     }
 
-    for (let i = 0; i < 25; i++) {
-      const ang = (i / 25) * Math.PI * 2 + 0.15;
-      const rad = 32 + (i % 4) * 38;
+    for (let i = 0; i < 40; i++) {
+      const ang = (i / 40) * Math.PI * 2 + 0.15;
+      const rad = 45 + (i % 5) * 95;
       const lx = Math.cos(ang) * rad;
       const lz = Math.sin(ang) * rad;
       if (i % 4 === 0) addDrop({ type: 'weapon', weaponId: weaponPool[i % weaponPool.length] }, lx, lz);
@@ -1594,17 +1771,21 @@ export class BattleRoyaleEngine {
   }
 
   private spawnBrBots(difficulty: DifficultyLevel) {
+    if (this.identity.noBots) return;
     const botWeapons: WeaponId[] = ALL_WEAPON_IDS;
     const botCharSkins = Object.keys(CHARACTER_SKINS) as CharacterSkinId[];
     const totalBots = BOT_NAMES.length;
 
     for (let i = 0; i < totalBots; i++) {
-      // Spread 32 bots across all 12 major POIs + outer zones so the huge 280m map feels packed!
-      const lm = LANDMARKS[i % LANDMARKS.length];
+      // Cluster first 20 bots in inner/mid POIs for early action; spread the rest across outer towns
+      const lm =
+        i < 20
+          ? LANDMARKS[i % Math.min(LANDMARKS.length, 16)]
+          : LANDMARKS[i % LANDMARKS.length];
       const scatterAng = Math.random() * Math.PI * 2;
-      const scatterRad = 12 + Math.random() * 34;
-      const bx = THREE.MathUtils.clamp(lm.x + Math.cos(scatterAng) * scatterRad, -245, 245);
-      const bz = THREE.MathUtils.clamp(lm.z + Math.sin(scatterAng) * scatterRad, -245, 245);
+      const scatterRad = 14 + Math.random() * 52;
+      const bx = THREE.MathUtils.clamp(lm.x + Math.cos(scatterAng) * scatterRad, -980, 980);
+      const bz = THREE.MathUtils.clamp(lm.z + Math.sin(scatterAng) * scatterRad, -980, 980);
       const by = groundHeightAt(bx, bz, 'br');
 
       const skinId = botCharSkins[i % botCharSkins.length];
@@ -1667,17 +1848,17 @@ export class BattleRoyaleEngine {
     this.zonePhase = phase;
     this.zonePhaseElapsed = 0;
 
-    const targetRadii = [195, 128, 72, 32];
+    const targetRadii = [1100, 620, 310, 120];
     const targetR = targetRadii[Math.min(phase - 1, targetRadii.length - 1)];
-    const maxShift = Math.max(0, this.zoneRadius - targetR - 14) * 0.45;
+    const maxShift = Math.max(0, this.zoneRadius - targetR - 24) * 0.45;
     const ang = Math.random() * Math.PI * 2;
     this.nextZoneCenter.set(
-      THREE.MathUtils.clamp(this.zoneCenter.x + Math.cos(ang) * maxShift, -135, 135),
-      THREE.MathUtils.clamp(this.zoneCenter.y + Math.sin(ang) * maxShift, -135, 135)
+      THREE.MathUtils.clamp(this.zoneCenter.x + Math.cos(ang) * maxShift, -1100, 1100),
+      THREE.MathUtils.clamp(this.zoneCenter.y + Math.sin(ang) * maxShift, -1100, 1100)
     );
     this.nextZoneRadius = targetR;
-    this.zoneWaitSec = phase === 1 ? 28 : 20;
-    this.zoneShrinkSec = 22;
+    this.zoneWaitSec = phase === 1 ? 34 : 24;
+    this.zoneShrinkSec = 28;
   }
 
   private attachEvents() {
@@ -1748,6 +1929,7 @@ export class BattleRoyaleEngine {
     else if (e.code === 'KeyR') this.startReload();
     else if (e.code === 'KeyG') this.deployPlayerGloo();
     else if (e.code === 'KeyX') this.triggerActiveSkill();
+    else if (e.code === 'KeyV') this.triggerEmote();
     else if (e.code === 'Digit4' || e.code === 'KeyH') this.startHeal();
     else if (e.code === 'KeyE' || e.code === 'KeyF') this.pickupNearestLoot();
     else if (e.code === 'KeyC') {
@@ -1783,19 +1965,38 @@ export class BattleRoyaleEngine {
       this.isFiringHeld = true;
       this.isMouseDragging = true;
       this.lastMousePos = { x: e.clientX, y: e.clientY };
-      this.tryPlayerShoot();
+      const slot = this.slots[this.activeSlot];
+      const sMode = this.getSniperFireMode();
+      if (slot?.weaponId === 'awm' && sMode === 'hold_to_scope' && !this.identity.isAdmin) {
+        this.awmHoldScoping = true;
+        this.isAds = true;
+      } else {
+        this.tryPlayerShoot();
+      }
     } else if (e.button === 2) {
       this.isAds = true;
+      this.awmHoldScoping = false;
     }
   }
 
   private handleMouseUp(e: MouseEvent) {
     if (e.button === 0) {
+      if (this.awmHoldScoping) {
+        this.awmHoldScoping = false;
+        this.tryPlayerShoot();
+        this.isAds = false;
+      }
       this.isFiringHeld = false;
       this.isMouseDragging = false;
     } else if (e.button === 2) {
       this.isAds = false;
+      this.awmHoldScoping = false;
     }
+  }
+
+  private getSniperFireMode(): 'normal' | 'hold_to_scope' | 'auto_scope' {
+    if (this.settings.sniperFireMode) return this.settings.sniperFireMode;
+    return this.settings.sniperAutoScope === false ? 'normal' : 'hold_to_scope';
   }
 
   private getLookSensitivity(): { yaw: number; pitch: number } {
@@ -1854,12 +2055,29 @@ export class BattleRoyaleEngine {
 
   public setTouchFire(firing: boolean) {
     this.sound.unlock();
-    this.isFiringHeld = firing;
-    if (firing) this.tryPlayerShoot();
+    const slot = this.slots[this.activeSlot];
+    const sMode = this.getSniperFireMode();
+    if (firing) {
+      this.isFiringHeld = true;
+      if (slot?.weaponId === 'awm' && sMode === 'hold_to_scope' && !this.identity.isAdmin) {
+        this.awmHoldScoping = true;
+        this.isAds = true;
+      } else {
+        this.tryPlayerShoot();
+      }
+    } else {
+      if (this.awmHoldScoping) {
+        this.awmHoldScoping = false;
+        this.tryPlayerShoot();
+        this.isAds = false;
+      }
+      this.isFiringHeld = false;
+    }
   }
 
   public toggleAds() {
     this.isAds = !this.isAds;
+    if (!this.isAds) this.awmHoldScoping = false;
   }
 
   public toggleCrouch() {
@@ -1886,6 +2104,7 @@ export class BattleRoyaleEngine {
       this.activeSlot = slot;
       this.isReloading = false;
       this.isAds = false;
+      this.awmHoldScoping = false;
       const wId = this.slots[slot]!.weaponId;
       this.playerRig.setWeapon(wId, this.getEquippedSkin(wId));
       this.sound.playPickup();
@@ -1893,7 +2112,15 @@ export class BattleRoyaleEngine {
     }
   }
 
+  public quickSwitchWeapon() {
+    const other: 0 | 1 = this.activeSlot === 0 ? 1 : 0;
+    if (this.slots[other]) {
+      this.switchWeapon(other);
+    }
+  }
+
   public startReload() {
+    if (this.identity.isAdmin) return;
     const slot = this.slots[this.activeSlot];
     if (!slot || this.isReloading) return;
     const def = WEAPONS[slot.weaponId];
@@ -1906,20 +2133,139 @@ export class BattleRoyaleEngine {
     this.pushHud(true);
   }
 
+  public triggerEmote() {
+    if (this.matchStatus !== 'playing' || this.paused) return;
+    const now = performance.now();
+    this.emoteStartedAt = now;
+    this.emoteActiveUntil = now + 3800;
+    this.nextEmoteFxAt = now + 560;
+    this.isAds = false;
+    this.isReloading = false;
+    this.isHealing = false;
+    this.spawnEmoteEffectFx(false);
+    this.sound.playKillFinisher(true, 1);
+  }
+
+  private spawnEmoteEffectFx(isPulse = false) {
+    const style = this.settings.emoteStyle ?? 'dj_drop';
+    const primaryHex =
+      style === 'dj_drop'
+        ? 0x00f0ff
+        : style === 'victory_fist'
+        ? 0xfbbf24
+        : style === 'salute_king'
+        ? 0x38bdf8
+        : 0xa855f7;
+    const secondaryHex =
+      style === 'dj_drop'
+        ? 0xfacc15
+        : style === 'victory_fist'
+        ? 0xf97316
+        : style === 'salute_king'
+        ? 0xe0f2fe
+        : 0xec4899;
+
+    const x = this.playerX;
+    const y = this.playerY;
+    const z = this.playerZ;
+    const ringColor = isPulse ? secondaryHex : primaryHex;
+
+    // Expanding celebratory ground ring + vertical light pillar
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: ringColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: isPulse ? 0.78 : 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(this.finisherRingGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, y + (isPulse ? 0.22 : 0.14), z);
+    this.scene.add(ring);
+
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: isPulse ? primaryHex : secondaryHex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: isPulse ? 0.24 : 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const beam = new THREE.Mesh(this.finisherBeamGeo, beamMat);
+    beam.position.set(x, y + 4.75, z);
+    this.scene.add(beam);
+
+    this.finisherEffects.push({
+      ring,
+      beam,
+      life: isPulse ? 0.65 : 0.95,
+      maxLife: isPulse ? 0.65 : 0.95,
+      isHeadshot: !isPulse,
+    });
+
+    // Dual-color confetti/energy spark fountain (reuses cached sparkGeo + sparkMats)
+    const count = isPulse ? 10 : 20;
+    let matA = this.sparkMats.get(primaryHex);
+    if (!matA) {
+      matA = new THREE.MeshBasicMaterial({ color: primaryHex });
+      this.sparkMats.set(primaryHex, matA);
+    }
+    let matB = this.sparkMats.get(secondaryHex);
+    if (!matB) {
+      matB = new THREE.MeshBasicMaterial({ color: secondaryHex });
+      this.sparkMats.set(secondaryHex, matB);
+    }
+
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.28;
+      const spd = (isPulse ? 2.4 : 3.2) + Math.random() * (isPulse ? 2.6 : 4.2);
+      const m = new THREE.Mesh(this.sparkGeo, i % 2 === 0 ? matA : matB);
+      m.position.set(x, y + 0.9 + Math.random() * 0.5, z);
+      m.scale.setScalar(isPulse ? 1.1 : 1.45);
+      this.scene.add(m);
+      this.sparks.push({
+        mesh: m,
+        vel: new THREE.Vector3(Math.cos(ang) * spd, (isPulse ? 3.8 : 4.8) + Math.random() * 4.8, Math.sin(ang) * spd),
+        life: (isPulse ? 0.45 : 0.72) + Math.random() * 0.25,
+      });
+    }
+  }
+
   public startHeal() {
     if ((!this.identity.isAdmin && this.medkits <= 0) || this.hp >= this.maxHp || this.isHealing) return;
     this.isHealing = true;
     this.isReloading = false;
     this.isAds = false;
+    this.emoteActiveUntil = 0;
     this.healStartedAt = performance.now();
+    this.spawnHealEffectFx();
     this.pushHud(true);
   }
 
+  private spawnHealEffectFx() {
+    const style = this.settings.healEffect ?? 'alok_dj';
+    const colorHex =
+      style === 'alok_dj'
+        ? 0x22d3ee
+        : style === 'golden_lotus'
+        ? 0xfbbf24
+        : style === 'violet_aura'
+        ? 0xa855f7
+        : 0x10b981;
+    this.spawnKillFinisherFx(this.playerX, this.playerY, this.playerZ, style === 'alok_dj' || style === 'golden_lotus', colorHex);
+  }
+
   public deployPlayerGloo() {
-    if ((!this.identity.isAdmin && this.glooWalls <= 0) || this.matchStatus !== 'playing') return;
+    const infGloo = Boolean(this.identity.isAdmin && (this.hasPassive('p_admin_gloo') || this.identity.isAdmin));
+    if ((!infGloo && this.glooWalls <= 0) || this.matchStatus !== 'playing') return;
     if (this.mode === 'cs' && !this.csPlayerAliveThisRound) return;
     if (this.mode === 'lw' && !this.lwPlayerAliveThisRound) return;
-    if (!this.identity.isAdmin) this.glooWalls--;
+    if (!infGloo) this.glooWalls--;
+    if (this.settings.glooSmartCast !== false && this.playerGrounded) {
+      this.isCrouching = true;
+      this.playerRig.setCrouch(true);
+    }
     const dist = 3.6;
     const gx = this.playerX + Math.sin(this.playerYaw) * dist;
     const gz = this.playerZ + Math.cos(this.playerYaw) * dist;
@@ -1967,7 +2313,9 @@ export class BattleRoyaleEngine {
     };
     this.env.colliders.push(collider);
     this.env.shootableObstacles.push(mesh);
-    const bonusHp = this.hasPassive('p_gloo') ? 100 : 0;
+    const bonusHp =
+      (this.identity.isAdmin && this.hasPassive('p_admin_gloo') ? 9999 : 0) +
+      (this.hasPassive('p_gloo') ? 100 : 0);
     this.glooInstances.push({
       id: collider.id!,
       mesh,
@@ -2042,6 +2390,7 @@ export class BattleRoyaleEngine {
     this.settings = { ...next, graphics: { ...next.graphics } };
     this.autoSprintEnabled = next.autoSprint !== false;
     this.sound.enabled = next.soundEnabled;
+    this.sound.setVolumes(next.volumeMaster ?? 85, next.volumeSfx ?? 90);
     this.applyGraphicsSettings();
   }
 
@@ -2051,26 +2400,41 @@ export class BattleRoyaleEngine {
       document.exitPointerLock?.();
     }
     this.isFiringHeld = false;
+    this.awmHoldScoping = false;
   }
 
-  // Subtle magnetic Free Fire-style Aim Assist
+  // Subtle magnetic Free Fire-style Aim Assist + dedicated AWM Sniper Auto-Aim + Aim Precision + Admin Auto Headshot
   private applyAimAssist(dt: number) {
-    if (!this.settings.aimAssist) return;
+    const activeW = this.slots[this.activeSlot]?.weaponId ?? 'scar';
+    const isSniper = activeW === 'awm';
+    const adminAutoHead = Boolean(this.identity.isAdmin && this.hasPassive('p_admin_headshot'));
+    const precision = this.settings.aimPrecision ?? 'default';
+    if (!adminAutoHead) {
+      if (precision === 'full_control') return;
+      if (isSniper) {
+        if (this.settings.sniperAutoAim === false) return;
+      } else if (!this.settings.aimAssist) {
+        return;
+      }
+    }
     if (!this.isFiringHeld && !this.isAds) return;
 
     const fwdX = Math.sin(this.playerYaw);
     const fwdZ = Math.cos(this.playerYaw);
-    let bestYawErr = 0.095;
+    const preciseTight = !adminAutoHead && precision === 'precise_scope' && this.isAds;
+    let bestYawErr = adminAutoHead ? 0.34 : preciseTight ? 0.055 : isSniper ? 0.165 : 0.095;
     let targetYawDelta = 0;
     let targetPitchDelta = 0;
+    const minDot = adminAutoHead ? 0.78 : preciseTight ? 0.975 : isSniper ? 0.9 : 0.94;
+    const aimOffsetY = adminAutoHead ? 1.72 : 1.38;
 
     const checkPoint = (tx: number, ty: number, tz: number) => {
       const dx = tx - this.playerX;
       const dz = tz - this.playerZ;
       const dist = Math.hypot(dx, dz);
-      if (dist < 2.2 || dist > 110) return;
+      if (dist < 2.2 || dist > (isSniper || adminAutoHead ? 280 : 110)) return;
       const dot = (dx * fwdX + dz * fwdZ) / dist;
-      if (dot < 0.94) return;
+      if (dot < minDot) return;
       const desiredYaw = Math.atan2(dx, dz);
       let yawErr = desiredYaw - this.playerYaw;
       while (yawErr > Math.PI) yawErr -= Math.PI * 2;
@@ -2079,26 +2443,28 @@ export class BattleRoyaleEngine {
         bestYawErr = Math.abs(yawErr);
         targetYawDelta = yawErr;
         const desiredPitch = Math.atan2(ty - (this.playerY + 1.55), dist);
-        targetPitchDelta = THREE.MathUtils.clamp(desiredPitch - this.playerPitch, -0.18, 0.18);
+        targetPitchDelta = THREE.MathUtils.clamp(desiredPitch - this.playerPitch, -0.35, 0.35);
       }
     };
 
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       if ((this.mode === 'cs' || this.mode === 'lw') && bot.team === this.csMyTeam) continue;
-      checkPoint(bot.x, bot.y + 1.38, bot.z);
+      checkPoint(bot.x, bot.y + aimOffsetY, bot.z);
     }
     for (const rp of this.remotePlayers.values()) {
       if (!rp.alive) continue;
       if ((this.mode === 'cs' || this.mode === 'lw') && rp.team === this.csMyTeam) continue;
-      checkPoint(rp.x, rp.y + 1.38, rp.z);
+      checkPoint(rp.x, rp.y + aimOffsetY, rp.z);
     }
 
     if (targetYawDelta !== 0) {
-      const strength = Math.min(1, dt * 6.5);
+      const assistPct = THREE.MathUtils.clamp((this.settings.aimAssistStrength ?? 75) / 100, 0.1, 1.35);
+      const baseRate = adminAutoHead ? 22 : (isSniper ? 11.5 : 6.5) * assistPct;
+      const strength = Math.min(1, dt * baseRate);
       this.playerYaw += targetYawDelta * strength;
       this.playerPitch = THREE.MathUtils.clamp(
-        this.playerPitch + targetPitchDelta * strength * 0.65,
+        this.playerPitch + targetPitchDelta * strength * (adminAutoHead ? 1.0 : isSniper ? 0.85 : 0.65),
         -0.62,
         0.72
       );
@@ -2110,7 +2476,8 @@ export class BattleRoyaleEngine {
     if (this.mode === 'cs' && (this.csPhase !== 'fight' || !this.csPlayerAliveThisRound)) return;
     if (this.mode === 'lw' && (this.lwPhase !== 'fight' || !this.lwPlayerAliveThisRound)) return;
     const slot = this.slots[this.activeSlot];
-    if (!slot || this.isReloading) return;
+    const isAdmin = Boolean(this.identity.isAdmin);
+    if (!slot || (!isAdmin && this.isReloading)) return;
 
     const now = performance.now();
     const def = WEAPONS[slot.weaponId];
@@ -2120,9 +2487,11 @@ export class BattleRoyaleEngine {
       (this.hasPassive('p_rapid') ? 0.86 : 1) *
       (skillOn && activeHero === 'crimson_rage' ? 0.7 : 1) *
       (skillOn && activeHero === 'homero_drone' ? 0.78 : 1);
-    if (now - this.lastShotAt < def.fireRateMs * rofMult) return;
+    // Admin rapid continuous fire on ANY gun (including AWM, M1887, M1014!)
+    const fireIntervalMs = isAdmin ? Math.min(def.fireRateMs * rofMult, 92) : def.fireRateMs * rofMult;
+    if (now - this.lastShotAt < fireIntervalMs) return;
 
-    if (slot.mag <= 0) {
+    if (!isAdmin && slot.mag <= 0) {
       this.startReload();
       return;
     }
@@ -2133,9 +2502,23 @@ export class BattleRoyaleEngine {
       this.setStealthVisual(false);
     }
 
-    this.isHealing = false;
+    // Free Fire sniper fire mode (normal = never auto-scope, auto_scope = open scope on fire)
+    const sniperMode = this.getSniperFireMode();
+    if (slot.weaponId === 'awm' && sniperMode === 'auto_scope' && !this.isAds) {
+      this.isAds = true;
+    }
+
+    this.emoteActiveUntil = 0;
+    if (this.settings.autoMedkitCancel !== false) {
+      this.isHealing = false;
+    }
     this.lastShotAt = now;
-    slot.mag--;
+    if (!isAdmin) {
+      slot.mag--;
+    } else {
+      slot.mag = def.magSize;
+      slot.reserve = 999;
+    }
 
     const skinId = this.getEquippedSkin(slot.weaponId);
     const skinDef = WEAPON_SKINS[skinId] ?? WEAPON_SKINS.default;
@@ -2151,6 +2534,7 @@ export class BattleRoyaleEngine {
     this.playerRig.muzzleFlash.visible = true;
     this.playerFlashUntil = now + 55;
     const recoilSkillMult =
+      (isAdmin ? 0.22 : 1) *
       (skillOn && activeHero === 'chrono_dash' ? 0.75 : 1) *
       (skillOn && activeHero === 'homero_drone' ? 0.65 : 1) *
       (this.isAds && this.hasPassive('p_laura') ? 0.65 : 1);
@@ -2160,9 +2544,9 @@ export class BattleRoyaleEngine {
 
     const spreadBase = this.isAds ? def.adsSpread : def.baseSpread;
     const crouchMult = this.isCrouching ? 0.65 : 1;
-    const spread = spreadBase * crouchMult * recoilSkillMult;
+    const spread = isAdmin ? 0 : spreadBase * crouchMult * recoilSkillMult;
 
-    const targets: THREE.Object3D[] = [...this.env.shootableObstacles];
+    const targets: THREE.Object3D[] = isAdmin ? [] : [...this.env.shootableObstacles];
     const hitboxToBot = new Map<THREE.Object3D, BotActor>();
     const hitboxToRemote = new Map<THREE.Object3D, RemotePlayerActor>();
 
@@ -2190,6 +2574,51 @@ export class BattleRoyaleEngine {
       this.muzzlePointLight.intensity = 4.8;
     }
 
+    // Admin 100% Piercing Headshot helper: finds closest living enemy to the aim ray (ignoring walls & barriers!)
+    const findAdminHeadshotTarget = (): {
+      bot?: BotActor;
+      rp?: RemotePlayerActor;
+      headPos: THREE.Vector3;
+      dist: number;
+    } | null => {
+      const aimDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+      let bestScore = Infinity;
+      let best: {
+        bot?: BotActor;
+        rp?: RemotePlayerActor;
+        headPos: THREE.Vector3;
+        dist: number;
+      } | null = null;
+
+      const evalEnemy = (x: number, y: number, z: number, bot?: BotActor, rp?: RemotePlayerActor) => {
+        const headPos = new THREE.Vector3(x, y + 1.62, z);
+        const toEnemy = headPos.clone().sub(this.camera.position);
+        const dist = toEnemy.length();
+        if (dist < 0.8) return;
+        const dir = toEnemy.multiplyScalar(1 / dist);
+        const dot = aimDir.dot(dir);
+        // Strongly prefer enemies near the crosshair; still fall back to closest living enemy so shots never miss
+        const anglePenalty = (1 - Math.max(-1, dot)) * 180;
+        const score = dot > 0.25 ? anglePenalty + dist * 0.08 : 500 + dist;
+        if (score < bestScore) {
+          bestScore = score;
+          best = { bot, rp, headPos, dist };
+        }
+      };
+
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        if ((this.mode === 'cs' || this.mode === 'lw') && bot.team === this.csMyTeam) continue;
+        evalEnemy(bot.x, bot.y, bot.z, bot, undefined);
+      }
+      for (const rp of this.remotePlayers.values()) {
+        if (!rp.alive) continue;
+        if ((this.mode === 'cs' || this.mode === 'lw') && rp.team === this.csMyTeam) continue;
+        evalEnemy(rp.x, rp.y, rp.z, undefined, rp);
+      }
+      return best;
+    };
+
     for (let p = 0; p < def.pellets; p++) {
       _dir.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
       _dir.x += (Math.random() - 0.5) * spread;
@@ -2199,65 +2628,96 @@ export class BattleRoyaleEngine {
 
       _raycaster.set(this.camera.position, _dir);
       _raycaster.near = 1.4;
-      _raycaster.far = def.range;
+      _raycaster.far = isAdmin ? 10000 : def.range;
 
       const hits = _raycaster.intersectObjects(targets, true);
-      let endPoint = _v4.copy(this.camera.position).addScaledVector(_dir, Math.min(def.range, 95));
+      let endPoint = _v4.copy(this.camera.position).addScaledVector(_dir, isAdmin ? 650 : Math.min(def.range, 95));
+
+      let hitBot: BotActor | undefined;
+      let hitRp: RemotePlayerActor | undefined;
+      let hitDist = 0;
+      let hitPoint: THREE.Vector3 | null = null;
+      let isObstacleHit = false;
+      let rawHitObj: THREE.Object3D | null = null;
 
       if (hits.length > 0) {
         const hit = hits[0];
         endPoint = hit.point;
+        hitPoint = hit.point;
+        hitDist = hit.distance;
+        rawHitObj = hit.object;
+        hitBot = hitboxToBot.get(hit.object);
+        hitRp = hitboxToRemote.get(hit.object);
+        isObstacleHit = !hitBot && !hitRp;
+      }
 
-        const bot = hitboxToBot.get(hit.object);
-        const rp = hitboxToRemote.get(hit.object);
-
-        if (bot && bot.alive) {
-          const isHead = hit.object.userData.hitZone === 'head';
-          const distBonus =
-            this.hasPassive('p_maro') && hit.distance > 20
-              ? 1 + Math.min(0.28, ((hit.distance - 20) / 40) * 0.28)
-              : 1;
-          const rawDamage = Math.round(
-            def.damage * dmgScale * distBonus * (isHead ? def.headshotMult * extraHeadMult : 1)
-          );
-          this.applyDamageToBot(
-            bot,
-            rawDamage,
-            isHead,
-            this.identity.displayName || 'Bạn',
-            def.name,
-            true,
-            hit.point
-          );
-        } else if (rp && rp.alive) {
-          const isHead = hit.object.userData.hitZone === 'head';
-          const distBonus =
-            this.hasPassive('p_maro') && hit.distance > 20
-              ? 1 + Math.min(0.28, ((hit.distance - 20) / 40) * 0.28)
-              : 1;
-          const rawDamage = Math.round(
-            def.damage * dmgScale * distBonus * (isHead ? def.headshotMult * extraHeadMult : 1)
-          );
-          this.damageDealt += rawDamage;
-          this.hitmarkerTime = now;
-          this.hitmarkerHeadshot = isHead;
-          this.sound.playHitmarker(isHead);
-          this.spawnSparks(hit.point, true);
-          this.showDamagePopupAt(hit.point, rawDamage, isHead, false);
-          this.mp?.sendHit({
-            targetPeerId: rp.peerId,
-            damage: rawDamage,
-            weaponName: def.name,
-            headshot: isHead,
-          });
-        } else {
-          const gloo = this.findGlooFromHit(hit.object);
-          if (gloo) {
-            const glooMult = skillOn && activeHero === 'iris_piercer' ? 1.35 : 1;
-            this.damageGloo(gloo, Math.round(def.damage * dmgScale * glooMult));
-          }
-          this.spawnSparks(hit.point, false);
+      // Admin guarantees wallbang piercing + 100% HEADSHOT on every single trigger pull!
+      if (isAdmin && !hitBot && !hitRp) {
+        const locked = findAdminHeadshotTarget();
+        if (locked) {
+          hitBot = locked.bot;
+          hitRp = locked.rp;
+          hitDist = locked.dist;
+          hitPoint = locked.headPos;
+          endPoint = locked.headPos;
+          isObstacleHit = false;
         }
+      }
+
+      if (hitBot && hitBot.alive && hitPoint) {
+        const isHead = isAdmin || (rawHitObj ? rawHitObj.userData.hitZone === 'head' : false);
+        const distBonus =
+          this.hasPassive('p_maro') && hitDist > 20
+            ? 1 + Math.min(0.28, ((hitDist - 20) / 40) * 0.28)
+            : 1;
+        const headPoint = isAdmin
+          ? new THREE.Vector3(hitBot.x, hitBot.y + 1.62, hitBot.z)
+          : hitPoint;
+        endPoint = headPoint;
+        const rawDamage = Math.round(
+          def.damage * dmgScale * distBonus * (isHead ? def.headshotMult * extraHeadMult : 1)
+        );
+        this.applyDamageToBot(
+          hitBot,
+          rawDamage,
+          isHead,
+          this.identity.displayName || 'Bạn',
+          def.name,
+          true,
+          headPoint
+        );
+      } else if (hitRp && hitRp.alive && hitPoint) {
+        const isHead = isAdmin || (rawHitObj ? rawHitObj.userData.hitZone === 'head' : false);
+        const distBonus =
+          this.hasPassive('p_maro') && hitDist > 20
+            ? 1 + Math.min(0.28, ((hitDist - 20) / 40) * 0.28)
+            : 1;
+        const headPoint = isAdmin
+          ? new THREE.Vector3(hitRp.x, hitRp.y + 1.62, hitRp.z)
+          : hitPoint;
+        endPoint = headPoint;
+        const rawDamage = Math.round(
+          def.damage * dmgScale * distBonus * (isHead ? def.headshotMult * extraHeadMult : 1)
+        );
+        this.damageDealt += rawDamage;
+        this.hitmarkerTime = now;
+        this.hitmarkerHeadshot = isHead;
+        this.sound.playHitmarker(isHead);
+        this.spawnSparks(headPoint, true);
+        this.showDamagePopupAt(headPoint, rawDamage, isHead, false);
+        this.mp?.sendHit({
+          targetPeerId: hitRp.peerId,
+          damage: rawDamage,
+          weaponName: def.name,
+          headshot: isHead,
+        });
+      } else if (isObstacleHit && rawHitObj && hitPoint) {
+        const gloo = this.findGlooFromHit(rawHitObj);
+        if (gloo) {
+          const glooMult = skillOn && activeHero === 'iris_piercer' ? 1.35 : 1;
+          this.damageGloo(gloo, Math.round(def.damage * dmgScale * glooMult));
+        }
+        this.spawnSparks(hitPoint, false);
       }
 
       this.spawnTracer(_v3, endPoint, true, skinDef.tracerColor);
@@ -2274,7 +2734,7 @@ export class BattleRoyaleEngine {
       }
     }
 
-    if (slot.mag === 0 && slot.reserve > 0) {
+    if (!isAdmin && slot.mag === 0 && slot.reserve > 0 && this.settings.autoReload !== false) {
       this.startReload();
     }
     this.pushHud(true);
@@ -2457,10 +2917,22 @@ export class BattleRoyaleEngine {
 
     const activeW = this.slots[this.activeSlot]?.weaponId ?? 'scar';
     const skinDef = WEAPON_SKINS[this.getEquippedSkin(activeW)] ?? WEAPON_SKINS.default;
-    const fxColor = isHead ? 0xfbbf24 : skinDef.tracerColor;
+    const ke = this.settings.killEffect ?? 'dragon_burst';
+    const fxColor =
+      ke === 'lightning_strike'
+        ? 0x38bdf8
+        : ke === 'sakura_storm'
+        ? 0xf472b6
+        : ke === 'void_blackhole'
+        ? 0x8b5cf6
+        : ke === 'classic'
+        ? 0xef4444
+        : isHead
+        ? 0xfbbf24
+        : skinDef.tracerColor || 0xf97316;
 
     this.sound.playKillFinisher(isHead, this.killStreak);
-    this.spawnKillFinisherFx(x, y, z, isHead, fxColor);
+    this.spawnKillFinisherFx(x, y, z, isHead || ke === 'void_blackhole' || ke === 'lightning_strike', fxColor);
 
     const streakLabel =
       this.killStreak >= 5
@@ -2572,6 +3044,11 @@ export class BattleRoyaleEngine {
     isHead = false
   ) {
     if (this.matchStatus !== 'playing') return;
+    if (this.identity.isAdmin && this.hasPassive('p_admin_immortal')) {
+      this.hp = this.maxHp;
+      this.armor = this.maxArmor;
+      return;
+    }
     if (this.mode === 'cs' && (this.csPhase !== 'fight' || !this.csPlayerAliveThisRound)) return;
     if (this.mode === 'lw' && (this.lwPhase !== 'fight' || !this.lwPlayerAliveThisRound)) return;
 
@@ -2744,7 +3221,13 @@ export class BattleRoyaleEngine {
     }
   }
 
-  private resolveCollisions(x: number, y: number, z: number, radius: number): { x: number; z: number } {
+  private resolveCollisions(
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    ignoreObstacles = false
+  ): { x: number; z: number } {
     let rx = x;
     let rz = z;
 
@@ -2761,6 +3244,11 @@ export class BattleRoyaleEngine {
         rx *= s;
         rz *= s;
       }
+    }
+
+    // Admin walks straight through all buildings, houses, walls, rocks, trees, and gloo walls!
+    if (ignoreObstacles) {
+      return { x: rx, z: rz };
     }
 
     for (const c of this.env.colliders) {
@@ -2792,9 +3280,9 @@ export class BattleRoyaleEngine {
         : this.mode === 'lw'
         ? this.lwPhase === 'fight' && this.lwPlayerAliveThisRound
         : true;
-    if (this.isFiringHeld && canPlayerFire) {
+    if (this.isFiringHeld && !this.awmHoldScoping && canPlayerFire) {
       const slot = this.slots[this.activeSlot];
-      if (slot && WEAPONS[slot.weaponId].automatic) {
+      if (slot && (this.identity.isAdmin || WEAPONS[slot.weaponId].automatic)) {
         this.tryPlayerShoot();
       }
     }
@@ -2846,7 +3334,10 @@ export class BattleRoyaleEngine {
       const slot = this.slots[this.activeSlot];
       if (slot) {
         const def = WEAPONS[slot.weaponId];
-        const reloadDur = def.reloadMs * (this.hasPassive('p_reload') ? 0.72 : 1);
+        const reloadDur =
+          def.reloadMs *
+          (this.hasPassive('p_reload') ? 0.72 : 1) *
+          (this.settings.quickReload !== false ? 0.88 : 1);
         if (now - this.reloadStartedAt >= reloadDur) {
           if (this.identity.isAdmin) {
             slot.mag = def.magSize;
@@ -2871,6 +3362,7 @@ export class BattleRoyaleEngine {
         if (this.identity.isAdmin || this.medkits > 0) {
           if (!this.identity.isAdmin) this.medkits--;
           this.hp = Math.min(this.maxHp, this.hp + healAmt);
+          this.spawnHealEffectFx();
         }
         this.isHealing = false;
       }
@@ -2897,11 +3389,12 @@ export class BattleRoyaleEngine {
       !this.isCrouching &&
       !this.isHealing &&
       (moveForward > 0.2 && (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.autoSprintEnabled));
-    let speed = 7.9;
-    if (canSprint) speed = 11.4;
-    else if (this.isCrouching) speed = 4.9;
-    else if (this.isAds || this.isHealing) speed = 5.2;
+    let speed = 8.8;
+    if (canSprint) speed = this.mode === 'br' ? 15.5 : this.mode === 'cs' ? 14.0 : 13.0;
+    else if (this.isCrouching) speed = 5.2;
+    else if (this.isAds || this.isHealing) speed = 5.5;
 
+    if (this.identity.isAdmin && canSprint) speed *= 1.35;
     if (this.hasPassive('p_swift')) speed *= 1.12;
     if (now < this.josephBoostUntil) speed *= 1.22;
     if (skillOn && activeHero === 'chrono_dash') speed *= 1.45;
@@ -2930,19 +3423,23 @@ export class BattleRoyaleEngine {
     this.playerVelX = THREE.MathUtils.damp(this.playerVelX, targetVx, accel, dt);
     this.playerVelZ = THREE.MathUtils.damp(this.playerVelZ, targetVz, accel, dt);
 
+    const isAdminNoclip = Boolean(this.identity.isAdmin);
     const nextPos = this.resolveCollisions(
       this.playerX + this.playerVelX * dt,
       this.playerY,
       this.playerZ + this.playerVelZ * dt,
-      0.48
+      0.48,
+      isAdminNoclip
     );
-    // Keep players behind buy-phase barriers in CS / LW
-    if (this.mode === 'cs' && this.csPhase === 'buy') {
-      if (this.csMyTeam === 'blue') nextPos.z = Math.max(nextPos.z, 25);
-      else nextPos.z = Math.min(nextPos.z, -25);
-    } else if (this.mode === 'lw' && this.lwPhase === 'buy') {
-      if (this.csMyTeam === 'blue') nextPos.z = Math.max(nextPos.z, 15);
-      else nextPos.z = Math.min(nextPos.z, -15);
+    // Keep regular players behind buy-phase barriers in CS / LW (Admin walks right through!)
+    if (!isAdminNoclip) {
+      if (this.mode === 'cs' && this.csPhase === 'buy') {
+        if (this.csMyTeam === 'blue') nextPos.z = Math.max(nextPos.z, 149);
+        else nextPos.z = Math.min(nextPos.z, -149);
+      } else if (this.mode === 'lw' && this.lwPhase === 'buy') {
+        if (this.csMyTeam === 'blue') nextPos.z = Math.max(nextPos.z, 57);
+        else nextPos.z = Math.min(nextPos.z, -57);
+      }
     }
     this.playerX = nextPos.x;
     this.playerZ = nextPos.z;
@@ -2984,10 +3481,12 @@ export class BattleRoyaleEngine {
       );
     }
 
-    // Track directional sun shadow frustum around the player for crisp shadows everywhere on the huge 216m map
+    // Texel-snap directional sun shadow frustum around the player to eliminate shimmer/stutter
     if (this.sunLight.castShadow) {
-      this.sunLight.position.set(this.playerX + 55, this.playerY + 85, this.playerZ + 40);
-      this.sunLight.target.position.set(this.playerX, this.playerY, this.playerZ);
+      const sx = Math.round(this.playerX / 2) * 2;
+      const sz = Math.round(this.playerZ / 2) * 2;
+      this.sunLight.position.set(sx + 55, this.playerY + 85, sz + 40);
+      this.sunLight.target.position.set(sx, this.playerY, sz);
       this.sunLight.target.updateMatrixWorld();
     }
 
@@ -3004,6 +3503,39 @@ export class BattleRoyaleEngine {
       }
     }
 
+    // Animate Admin mystic black aura & crackling running lightning arcs
+    if (this.identity.isAdmin && this.adminAuraGroup) {
+      const tSec = now * 0.001;
+      if (this.adminAuraRing) {
+        this.adminAuraRing.rotation.z = tSec * 1.4;
+      }
+      for (let i = 0; i < this.adminAuraShards.length; i++) {
+        const shard = this.adminAuraShards[i];
+        const a = tSec * 2.1 + (i * Math.PI * 2) / this.adminAuraShards.length;
+        const r = moveMag > 0.8 ? 0.92 : 0.72;
+        shard.position.set(
+          Math.cos(a) * r,
+          1.05 + Math.sin(tSec * 3.4 + i * 1.7) * 0.24,
+          Math.sin(a) * r
+        );
+        shard.rotation.y = a;
+        shard.rotation.x = Math.sin(tSec * 4 + i) * 0.4;
+      }
+      if (moveMag > 1.0 && canMove && now >= this.nextAdminBoltAt) {
+        this.spawnAdminLightningArc(canSprint);
+        this.nextAdminBoltAt = now + (canSprint ? 95 : 150);
+      }
+    }
+
+    if (moveMag > 1.2 && now < this.emoteActiveUntil) {
+      this.emoteActiveUntil = 0;
+    }
+    const emoteActive = now < this.emoteActiveUntil;
+    if (emoteActive && now >= this.nextEmoteFxAt) {
+      this.spawnEmoteEffectFx(true);
+      this.sound.playPickup();
+      this.nextEmoteFxAt = now + 560;
+    }
     this.playerRig.animateLocomotion({
       stridePhase: this.playerStride,
       moveSpeedRatio: moveMag / 7.8,
@@ -3014,6 +3546,8 @@ export class BattleRoyaleEngine {
       isAds: this.isAds,
       recoil: this.recoilOffset,
       timeSec: now * 0.001,
+      emote: emoteActive ? (this.settings.emoteStyle ?? 'dj_drop') : null,
+      emoteTime: emoteActive ? (now - this.emoteStartedAt) * 0.001 : 0,
     });
 
     this.recoilOffset = THREE.MathUtils.damp(this.recoilOffset, 0, 10, dt);
@@ -3041,14 +3575,19 @@ export class BattleRoyaleEngine {
       moving: moveMag > 0.5,
     });
 
-    // Auto-Pickup in Battle Royale
+    // Auto-Pickup in Battle Royale (respects Free Fire pickup speed & item filters)
     if (this.mode === 'br') {
+      const pickupRad = this.settings.autoPickupSpeed === 'fast' ? 3.1 : 1.9;
       for (const drop of this.lootDrops) {
         if (drop.collected) continue;
         const d = Math.hypot(drop.x - this.playerX, drop.z - this.playerZ);
-        if (d < 1.9) {
+        if (d < pickupRad) {
           if (drop.kind.type !== 'weapon') {
             if (!this.settings.autoPickup) continue;
+            if (drop.kind.type === 'medkit' && this.settings.autoPickupMedkits === false) continue;
+            if (drop.kind.type === 'gloo' && this.settings.autoPickupGloo === false) continue;
+            if (drop.kind.type === 'armor' && this.settings.autoPickupArmor === false) continue;
+            if (drop.kind.type === 'ammo' && this.settings.autoPickupAmmo === false) continue;
             drop.collected = true;
             this.scene.remove(drop.mesh);
             this.sound.playPickup();
@@ -3183,7 +3722,7 @@ export class BattleRoyaleEngine {
 
       let targetPos: { x: number; y: number; z: number; isPlayer: boolean; botRef?: BotActor } | null =
         null;
-      let bestScoreDist = this.mode === 'lw' ? 75 : this.mode === 'cs' ? 105 : 98;
+      let bestScoreDist = this.mode === 'lw' ? 85 : this.mode === 'cs' ? 145 : 112;
 
       // 1) Check other bots so BR stays lively with real crossfire
       for (const other of this.bots) {
@@ -3212,7 +3751,7 @@ export class BattleRoyaleEngine {
       if (playerIsEnemy) {
         const dp = distToPlayer;
         const isAggro = now < bot.aggroPlayerUntil;
-        const detectRange = isAggro ? 125 : this.mode === 'br' ? 92 : 108;
+        const detectRange = isAggro ? 155 : this.mode === 'br' ? 120 : this.mode === 'cs' ? 150 : 108;
         const scoreDist = isAggro ? dp * 0.55 : this.mode === 'br' ? dp * 0.95 : dp * 0.85;
         if (dp < detectRange && scoreDist < bestScoreDist) {
           bestScoreDist = scoreDist;
@@ -3222,7 +3761,7 @@ export class BattleRoyaleEngine {
 
       let moveX = 0;
       let moveZ = 0;
-      const moveSpeed = isPro ? 8.1 : 6.7;
+      const moveSpeed = isPro ? 8.8 : 7.3;
 
       if (outsideZone) {
         const toCenterX = this.zoneCenter.x - bot.x;
@@ -3316,21 +3855,25 @@ export class BattleRoyaleEngine {
       bot.rig.root.position.set(bot.x, bot.y, bot.z);
       bot.rig.root.rotation.y = bot.yaw;
 
-      const spd = Math.hypot(moveX, moveZ);
-      if (spd > 0.4) {
-        bot.stridePhase += stepDt * spd * 1.48;
+      const distSqToPlayer =
+        (bot.x - this.playerX) ** 2 + (bot.z - this.playerZ) ** 2;
+      if (distSqToPlayer <= 110 * 110) {
+        const spd = Math.hypot(moveX, moveZ);
+        if (spd > 0.4) {
+          bot.stridePhase += stepDt * spd * 1.48;
+        }
+        bot.rig.animateLocomotion({
+          stridePhase: bot.stridePhase,
+          moveSpeedRatio: spd / 7.2,
+          strafeRatio: targetPos ? bot.strafeDir * 0.65 : 0,
+          aimPitch: 0,
+          isCrouching: bot.isCrouching,
+          isGrounded: bot.y <= baseGroundY + 0.1,
+          isAds: Boolean(targetPos),
+          recoil: now < bot.flashUntil ? 0.08 : 0,
+          timeSec: now * 0.001,
+        });
       }
-      bot.rig.animateLocomotion({
-        stridePhase: bot.stridePhase,
-        moveSpeedRatio: spd / 7.2,
-        strafeRatio: targetPos ? bot.strafeDir * 0.65 : 0,
-        aimPitch: 0,
-        isCrouching: bot.isCrouching,
-        isGrounded: bot.y <= baseGroundY + 0.1,
-        isAds: Boolean(targetPos),
-        recoil: now < bot.flashUntil ? 0.08 : 0,
-        timeSec: now * 0.001,
-      });
     }
   }
 
@@ -3467,7 +4010,7 @@ export class BattleRoyaleEngine {
         this.pushHud(true);
       } else if (this.csPhase === 'fight') {
         if (this.csPhaseTimer < 45) {
-          this.zoneRadius = Math.max(8, THREE.MathUtils.lerp(this.zoneRadius, 8, dt * 0.14));
+          this.zoneRadius = Math.max(18, THREE.MathUtils.lerp(this.zoneRadius, 18, dt * 0.12));
           this.env.zoneMesh.scale.set(this.zoneRadius, 1, this.zoneRadius);
           if (now - this.lastZoneDamageTick >= 1000) {
             this.lastZoneDamageTick = now;
@@ -3576,6 +4119,31 @@ export class BattleRoyaleEngine {
         this.scene.remove(t.mesh);
         this.tracers.splice(i, 1);
       }
+    }
+
+    for (let i = this.adminLightningArcs.length - 1; i >= 0; i--) {
+      const arc = this.adminLightningArcs[i];
+      arc.life -= dt;
+      if (arc.life <= 0) {
+        this.scene.remove(arc.line);
+        arc.line.geometry.dispose();
+        this.adminLightningArcs.splice(i, 1);
+      }
+    }
+
+    // Hard caps keep heavy combat / emote spam silky smooth at 60 FPS
+    while (this.finisherEffects.length > 8) {
+      const oldFx = this.finisherEffects.shift();
+      if (oldFx) {
+        this.scene.remove(oldFx.ring);
+        this.scene.remove(oldFx.beam);
+        (oldFx.ring.material as THREE.Material).dispose();
+        (oldFx.beam.material as THREE.Material).dispose();
+      }
+    }
+    while (this.sparks.length > 85) {
+      const oldSp = this.sparks.shift();
+      if (oldSp) this.scene.remove(oldSp.mesh);
     }
 
     for (let i = this.sparks.length - 1; i >= 0; i--) {
@@ -3849,6 +4417,7 @@ export class BattleRoyaleEngine {
       brCoins: this.brCoins,
       brShopOpen: this.brShopOpen,
       roomCode: this.activeRoomCode,
+      noBots: Boolean(this.identity.noBots),
       killStreak: this.killStreak,
       lastKillBanner: this.lastKillBanner,
       activeSkillId: this.tactical.active,
@@ -3986,6 +4555,16 @@ export class BattleRoyaleEngine {
       (this.skillAuraRing.material as THREE.Material).dispose();
       this.skillAuraRing = null;
     }
+    for (const arc of this.adminLightningArcs) {
+      this.scene.remove(arc.line);
+      arc.line.geometry.dispose();
+    }
+    this.lightningMats.forEach((m) => m.dispose());
+    this.lightningMats.clear();
+    this.adminLightningArcs = [];
+    this.adminAuraGroup = null;
+    this.adminAuraRing = null;
+    this.adminAuraShards = [];
     this.sound.dispose();
 
     this.renderer.dispose();

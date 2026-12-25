@@ -1,8 +1,9 @@
-import { Check, Shield, Sparkles, Zap } from 'lucide-react';
+import { Check, Crown, Lock, Play, Shield, Sparkles, Zap } from 'lucide-react';
 import { useState } from 'react';
 import {
   ACTIVE_CHARACTER_LIST,
   ACTIVE_CHARACTERS,
+  ADMIN_COMBO_LOADOUT,
   PASSIVE_CHARACTER_LIST,
   PASSIVE_CHARACTERS,
   normalizeTacticalLoadout,
@@ -10,24 +11,47 @@ import {
   type PassiveCharacterId,
   type TacticalLoadout,
 } from '../game/characters';
-import { Play } from 'lucide-react';
 
 interface TacticsPanelProps {
   loadout?: TacticalLoadout;
+  isAdmin?: boolean;
   onChangeLoadout: (next: TacticalLoadout) => void;
   onStartMatch: () => void;
 }
 
-export function TacticsPanel({ loadout, onChangeLoadout, onStartMatch }: TacticsPanelProps) {
-  const current = normalizeTacticalLoadout(loadout);
+export function TacticsPanel({
+  loadout,
+  isAdmin = false,
+  onChangeLoadout,
+  onStartMatch,
+}: TacticsPanelProps) {
+  const current = normalizeTacticalLoadout(loadout, isAdmin);
   const [selectedSlot, setSelectedSlot] = useState<'active' | 0 | 1 | 2>('active');
   const activeHero = ACTIVE_CHARACTERS[current.active];
 
+  const isAdminComboEquipped =
+    current.active === ADMIN_COMBO_LOADOUT.active &&
+    ADMIN_COMBO_LOADOUT.passives.every((p) => current.passives.includes(p));
+
+  const equipAdminCombo = () => {
+    if (!isAdmin) return;
+    onChangeLoadout({
+      active: ADMIN_COMBO_LOADOUT.active,
+      passives: [...ADMIN_COMBO_LOADOUT.passives] as [
+        PassiveCharacterId,
+        PassiveCharacterId,
+        PassiveCharacterId,
+      ],
+    });
+  };
+
   const equipActive = (id: ActiveCharacterId) => {
+    if (ACTIVE_CHARACTERS[id].adminOnly && !isAdmin) return;
     onChangeLoadout({ ...current, active: id });
   };
 
   const equipPassive = (id: PassiveCharacterId) => {
+    if (PASSIVE_CHARACTERS[id].adminOnly && !isAdmin) return;
     const slotIdx: 0 | 1 | 2 = selectedSlot === 'active' ? 0 : selectedSlot;
     const nextPassives: [PassiveCharacterId, PassiveCharacterId, PassiveCharacterId] = [
       ...current.passives,
@@ -64,6 +88,77 @@ export function TacticsPanel({ loadout, onChangeLoadout, onStartMatch }: Tactics
           <Play className="h-3.5 w-3.5 fill-current" />
           <span>VÀO TRẬN VỚI BỘ NÀY</span>
         </button>
+      </div>
+
+      {/* Admin Exclusive Combo Banner */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+          isAdmin
+            ? 'border-purple-400/60 bg-gradient-to-r from-purple-950/90 via-fuchsia-950/70 to-zinc-950/90 shadow-lg shadow-purple-900/20'
+            : 'border-white/10 bg-zinc-950/70 opacity-85'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+              isAdmin
+                ? 'border-purple-300/60 bg-purple-600/30 text-purple-200'
+                : 'border-white/10 bg-zinc-800 text-zinc-500'
+            }`}
+          >
+            {isAdmin ? <Crown className="h-5 w-5" /> : <Lock className="h-4 w-4" />}
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-display text-sm font-black tracking-wide text-white">
+                COMBO ADMIN · KẺ HỦY DIỆT TRÒ CHƠI
+              </span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                  isAdmin
+                    ? 'bg-purple-500/30 text-purple-200'
+                    : 'bg-zinc-800 text-zinc-400'
+                }`}
+              >
+                {isAdmin ? 'Độc quyền Admin' : 'Chỉ Admin'}
+              </span>
+            </div>
+            <p className="text-[11px] text-zinc-300">
+              <strong className="text-purple-300">Kẻ Hủy Diệt [X]</strong> (diệt sạch kẻ địch) ·{' '}
+              <strong className="text-cyan-300">∞ Keo</strong> ·{' '}
+              <strong className="text-yellow-300">Bất Tử 100%</strong> ·{' '}
+              <strong className="text-fuchsia-300">100% Auto Headshot</strong>
+            </p>
+          </div>
+        </div>
+        {isAdmin ? (
+          <button
+            type="button"
+            onClick={equipAdminCombo}
+            className={`font-display flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap transition-colors ${
+              isAdminComboEquipped
+                ? 'border border-purple-300/50 bg-purple-500/30 text-purple-100'
+                : 'bg-purple-500 text-white hover:bg-purple-400'
+            }`}
+          >
+            {isAdminComboEquipped ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                <span>ĐANG TRANG BỊ</span>
+              </>
+            ) : (
+              <>
+                <Crown className="h-3.5 w-3.5" />
+                <span>TRANG BỊ COMBO ADMIN</span>
+              </>
+            )}
+          </button>
+        ) : (
+          <span className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-[11px] font-semibold text-zinc-400">
+            <Lock className="h-3.5 w-3.5" />
+            <span>Đã khóa</span>
+          </span>
+        )}
       </div>
 
       {/* Equipped Loadout Bar: 1 Active + 3 Passives */}
@@ -162,17 +257,26 @@ export function TacticsPanel({ loadout, onChangeLoadout, onStartMatch }: Tactics
             {ACTIVE_CHARACTER_LIST.map((id) => {
               const def = ACTIVE_CHARACTERS[id];
               const equipped = current.active === id;
+              const locked = Boolean(def.adminOnly && !isAdmin);
               return (
                 <button
                   key={id}
                   type="button"
+                  disabled={locked}
                   onClick={() => {
+                    if (locked) return;
                     setSelectedSlot('active');
                     equipActive(id);
                   }}
                   className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-colors ${
-                    equipped
-                      ? 'border-amber-400 bg-amber-500/12'
+                    locked
+                      ? 'cursor-not-allowed border-purple-500/20 bg-zinc-950/50 opacity-60'
+                      : equipped
+                      ? def.adminOnly
+                        ? 'border-purple-400 bg-purple-500/18'
+                        : 'border-amber-400 bg-amber-500/12'
+                      : def.adminOnly
+                      ? 'border-purple-500/45 bg-purple-950/25 hover:border-purple-400'
                       : 'border-white/10 bg-zinc-950/75 hover:border-amber-400/50'
                   }`}
                 >
@@ -186,13 +290,28 @@ export function TacticsPanel({ loadout, onChangeLoadout, onStartMatch }: Tactics
                         {def.name}
                       </span>
                     </div>
-                    {equipped && <Check className="h-4 w-4 shrink-0 text-amber-400" />}
+                    {locked ? (
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-purple-400" />
+                    ) : equipped ? (
+                      <Check
+                        className={`h-4 w-4 shrink-0 ${
+                          def.adminOnly ? 'text-purple-300' : 'text-amber-400'
+                        }`}
+                      />
+                    ) : def.adminOnly ? (
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-purple-300" />
+                    ) : null}
                   </div>
                   <div
-                    className="mt-1 text-[11px] font-bold"
+                    className="mt-1 flex items-center gap-1.5 text-[11px] font-bold"
                     style={{ color: def.colorHex }}
                   >
-                    {def.skillName}
+                    <span>{def.skillName}</span>
+                    {def.adminOnly && (
+                      <span className="rounded bg-purple-500/25 px-1 py-0.5 text-[9px] uppercase text-purple-200">
+                        Admin
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1 text-[10px] leading-snug text-zinc-400">{def.description}</p>
                   <div className="mt-2 flex items-center justify-between text-[10px] font-mono-nums text-zinc-500">
@@ -223,14 +342,25 @@ export function TacticsPanel({ loadout, onChangeLoadout, onStartMatch }: Tactics
               const def = PASSIVE_CHARACTERS[id];
               const slotPos = current.passives.indexOf(id);
               const equipped = slotPos !== -1;
+              const locked = Boolean(def.adminOnly && !isAdmin);
               return (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => equipPassive(id)}
+                  disabled={locked}
+                  onClick={() => {
+                    if (locked) return;
+                    equipPassive(id);
+                  }}
                   className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-colors ${
-                    equipped
-                      ? 'border-sky-400 bg-sky-500/12'
+                    locked
+                      ? 'cursor-not-allowed border-purple-500/20 bg-zinc-950/50 opacity-60'
+                      : equipped
+                      ? def.adminOnly
+                        ? 'border-purple-400 bg-purple-500/18'
+                        : 'border-sky-400 bg-sky-500/12'
+                      : def.adminOnly
+                      ? 'border-purple-500/45 bg-purple-950/25 hover:border-purple-400'
                       : 'border-white/10 bg-zinc-950/75 hover:border-sky-400/50'
                   }`}
                 >
@@ -244,17 +374,32 @@ export function TacticsPanel({ loadout, onChangeLoadout, onStartMatch }: Tactics
                         {def.name}
                       </span>
                     </div>
-                    {equipped && (
-                      <span className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-bold text-sky-300">
+                    {locked ? (
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-purple-400" />
+                    ) : equipped ? (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                          def.adminOnly
+                            ? 'bg-purple-500/30 text-purple-200'
+                            : 'bg-sky-500/25 text-sky-300'
+                        }`}
+                      >
                         #{slotPos + 1}
                       </span>
-                    )}
+                    ) : def.adminOnly ? (
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-purple-300" />
+                    ) : null}
                   </div>
                   <div
-                    className="mt-1 text-[11px] font-bold"
+                    className="mt-1 flex items-center gap-1.5 text-[11px] font-bold"
                     style={{ color: def.colorHex }}
                   >
-                    {def.statLabel}
+                    <span>{def.statLabel}</span>
+                    {def.adminOnly && (
+                      <span className="rounded bg-purple-500/25 px-1 py-0.5 text-[9px] uppercase text-purple-200">
+                        Admin
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1 text-[10px] leading-snug text-zinc-400">{def.description}</p>
                 </button>
